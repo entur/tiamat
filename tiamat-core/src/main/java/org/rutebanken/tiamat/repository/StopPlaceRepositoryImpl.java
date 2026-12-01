@@ -216,6 +216,10 @@ public class StopPlaceRepositoryImpl implements StopPlaceRepositoryCustom {
      * square Web Mercator grid cells. Snapping to a fixed grid keeps clusters stable while the map is panned.
      * With no point in time, the highest version of each stop place is used, which includes expired stop places.
      * A cluster holding a single stop place carries that stop place's database id.
+     * <p>
+     * A parent stop place is placed at its own centroid. A parent without a centroid is placed at the centroid of its
+     * children, so it is still counted. A parent is counted where its position is: a child inside the bounding box
+     * whose parent lies outside it is counted in the view that holds the parent.
      */
     @Override
     public List<StopPlaceClusterDto> findStopPlaceClustersWithin(double xMin, double yMin, double xMax, double yMax,
@@ -229,15 +233,33 @@ public class StopPlaceRepositoryImpl implements StopPlaceRepositoryCustom {
                 ? "(s.from_date IS NULL OR s.from_date <= :pointInTime) AND (s.to_date IS NULL OR s.to_date > :pointInTime) "
                 : "NOT EXISTS (SELECT 1 FROM stop_place sv WHERE sv.netex_id = s.netex_id AND sv.version > s.version) ";
 
+        String ignore = ignoreStopPlaceId != null ? "AND s.netex_id <> :ignoreStopPlaceId " : "";
+
+        // The transform is done in each branch so that PostgreSQL can still run the scan in parallel workers.
+        String positionedTopLevel = "SELECT s.id, s.centroid, ST_Transform(s.centroid, 3857) AS mercator FROM stop_place s " +
+                "WHERE s.parent_site_ref IS NULL " +
+                "AND s.centroid && :filter " +
+                ignore +
+                "AND " + validity;
+
+        // Found through their children in view, so the centroid index is used. Positioned at all their children.
+        String unpositionedParents = "SELECT s.id, cp.centroid, ST_Transform(cp.centroid, 3857) FROM stop_place s " +
+                "JOIN (SELECT DISTINCT k.parent_site_ref, k.parent_site_ref_version FROM stop_place k " +
+                "WHERE k.parent_site_ref IS NOT NULL AND k.centroid && :filter) r " +
+                "ON s.netex_id = r.parent_site_ref AND CAST(s.version AS text) = r.parent_site_ref_version " +
+                "CROSS JOIN LATERAL (SELECT ST_Centroid(ST_Collect(k.centroid)) AS centroid FROM stop_place k " +
+                "WHERE k.parent_site_ref = s.netex_id AND k.parent_site_ref_version = CAST(s.version AS text)) cp " +
+                "WHERE s.parent_stop_place = true " +
+                "AND s.centroid IS NULL " +
+                "AND cp.centroid && :filter " +
+                ignore +
+                "AND " + validity;
+
         String queryString = "SELECT count(*), avg(ST_X(c.centroid)), avg(ST_Y(c.centroid)), " +
                 "ST_XMin(ST_Extent(c.centroid)), ST_YMin(ST_Extent(c.centroid)), " +
                 "ST_XMax(ST_Extent(c.centroid)), ST_YMax(ST_Extent(c.centroid)), " +
                 "CASE WHEN count(*) = 1 THEN min(c.id) END " +
-                "FROM (SELECT s.id, s.centroid, ST_Transform(s.centroid, 3857) AS mercator FROM stop_place s " +
-                "WHERE s.parent_site_ref IS NULL " +
-                "AND s.centroid && :filter " +
-                (ignoreStopPlaceId != null ? "AND s.netex_id <> :ignoreStopPlaceId " : "") +
-                "AND " + validity + ") c " +
+                "FROM (" + positionedTopLevel + "UNION ALL " + unpositionedParents + ") c " +
                 "GROUP BY floor(ST_X(c.mercator) / :cellSize), floor(ST_Y(c.mercator) / :cellSize) " +
                 "ORDER BY count(*) DESC " +
                 "LIMIT :maxClusters";

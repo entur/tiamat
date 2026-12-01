@@ -180,6 +180,37 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
         assertThat(clusters.getFirst().singleStopPlaceId()).isNull();
     }
 
+    /**
+     * A parent stop place without a centroid of its own is counted at the centroid of its children.
+     */
+    @Test
+    public void clustersParentWithoutCentroidAtItsChildren() {
+        StopPlace parent = new StopPlace(new EmbeddableMultilingualString("Trondheim S"));
+        parent.setParentStopPlace(true);
+        parent.setVersion(1L);
+        stopPlaceRepository.save(parent);
+
+        for (StopPlace child : List.of(stopPlace("Trondheim S tog", 10.39, 63.43), stopPlace("Trondheim S buss", 10.40, 63.44))) {
+            child.setVersion(1L);
+            child.setParentSiteRef(new SiteRefStructure(parent.getNetexId(), String.valueOf(parent.getVersion())));
+            stopPlaceRepository.save(child);
+            parent.getChildren().add(child);
+        }
+        stopPlaceRepository.save(parent);
+
+        executeGraphqQLQueryOnly(MAP_QUERY.formatted(10.0, 63.0, 11.0, 64.0, 8))
+                .body("errors", anyOf(nullValue(), empty()))
+                .body("data.stopPlaceMapBBox.clusters", hasSize(1))
+                .body("data.stopPlaceMapBBox.clusters[0].count", equalTo(1))
+                .body("data.stopPlaceMapBBox.clusters[0].longitude", near(10.395))
+                .body("data.stopPlaceMapBBox.clusters[0].latitude", near(63.435))
+                .body("data.stopPlaceMapBBox.clusters[0].stopPlace.id", equalTo(parent.getNetexId()));
+    }
+
+    /**
+     * Individual mode shows stop places valid now, as clusters do, although stopPlaceBBox without a point in time
+     * also returns expired stop places.
+     */
     @Test
     public void returnsIndividualStopPlacesFromZoomThreshold() {
         TestStopPlaces stops = createTestStopPlaces();
@@ -188,7 +219,25 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
                 .body("errors", anyOf(nullValue(), empty()))
                 .body("data.stopPlaceMapBBox.clustered", equalTo(false))
                 .body("data.stopPlaceMapBBox.clusters", empty())
-                .body("data.stopPlaceMapBBox.stopPlaces.id", hasItems(stops.standalone.getNetexId(), stops.parent.getNetexId()));
+                .body("data.stopPlaceMapBBox.stopPlaces.id", hasItems(stops.standalone.getNetexId(), stops.parent.getNetexId()))
+                .body("data.stopPlaceMapBBox.stopPlaces.id", not(hasItem(stops.expired.getNetexId())));
+    }
+
+    @Test
+    public void returnsExpiredIndividualStopPlacesWithIncludeExpired() {
+        TestStopPlaces stops = createTestStopPlaces();
+
+        String query = """
+                {
+                  stopPlaceMapBBox(lonMin: 10.7, latMin: 59.85, lonMax: 10.8, latMax: 59.95, zoom: 15, includeExpired: true) {
+                    stopPlaces { id }
+                  }
+                }
+                """;
+
+        executeGraphqQLQueryOnly(query)
+                .body("errors", anyOf(nullValue(), empty()))
+                .body("data.stopPlaceMapBBox.stopPlaces.id", hasItem(stops.expired.getNetexId()));
     }
 
     /**
@@ -203,7 +252,7 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
         };
     }
 
-    private record TestStopPlaces(StopPlace standalone, StopPlace parent, StopPlace hamar) {
+    private record TestStopPlaces(StopPlace standalone, StopPlace parent, StopPlace hamar, StopPlace expired) {
     }
 
     private TestStopPlaces createTestStopPlaces() {
@@ -236,7 +285,7 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
         parent.getChildren().add(child);
         stopPlaceRepository.save(parent);
 
-        return new TestStopPlaces(standalone, parent, hamar);
+        return new TestStopPlaces(standalone, parent, hamar, expiredNextVersion);
     }
 
     private StopPlace stopPlace(String name, double longitude, double latitude) {

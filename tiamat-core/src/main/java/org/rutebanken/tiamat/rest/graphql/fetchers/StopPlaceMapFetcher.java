@@ -17,6 +17,7 @@ package org.rutebanken.tiamat.rest.graphql.fetchers;
 
 import graphql.schema.DataFetcher;
 import graphql.schema.DataFetchingEnvironment;
+import graphql.schema.DelegatingDataFetchingEnvironment;
 import org.rutebanken.tiamat.dtoassembling.dto.StopPlaceClusterDto;
 import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.repository.StopPlaceRepository;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,7 +95,7 @@ public class StopPlaceMapFetcher implements DataFetcher<StopPlaceMapFetcher.Stop
         int zoom = environment.getArgument(ZOOM);
 
         if (zoom >= individualStopPlacesFromZoom) {
-            Page<StopPlace> stopPlaces = (Page<StopPlace>) stopPlaceFetcher.get(environment);
+            Page<StopPlace> stopPlaces = (Page<StopPlace>) stopPlaceFetcher.get(withPointInTimeDefaultedToNow(environment));
             return new StopPlaceMap(false, List.of(), stopPlaces.getContent());
         }
 
@@ -129,6 +131,42 @@ public class StopPlaceMapFetcher implements DataFetcher<StopPlaceMapFetcher.Stop
      */
     double cellSizeMeters(int zoom) {
         return EARTH_CIRCUMFERENCE_METERS / (TILE_SIZE_PIXELS * Math.pow(2, zoom)) * clusterCellSizePixels;
+    }
+
+    /**
+     * stopPlaceBBox returns the highest version of each stop place, expired or not, when no point in time is given.
+     * The map shows stop places valid now at every zoom level, so individual mode gets the same default as clusters.
+     * With includeExpired, StopPlaceFetcher drops the point in time again.
+     */
+    private static DataFetchingEnvironment withPointInTimeDefaultedToNow(DataFetchingEnvironment environment) {
+        if (environment.getArgument(POINT_IN_TIME) != null) {
+            return environment;
+        }
+        Map<String, Object> arguments = new HashMap<>(environment.getArguments());
+        arguments.put(POINT_IN_TIME, Instant.now());
+        return new DelegatingDataFetchingEnvironment(environment) {
+            @Override
+            public Map<String, Object> getArguments() {
+                return arguments;
+            }
+
+            @Override
+            public boolean containsArgument(String name) {
+                return arguments.containsKey(name) || environment.containsArgument(name);
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            public <T> T getArgument(String name) {
+                return arguments.containsKey(name) ? (T) arguments.get(name) : environment.getArgument(name);
+            }
+
+            @Override
+            public <T> T getArgumentOrDefault(String name, T defaultValue) {
+                T value = getArgument(name);
+                return value != null ? value : defaultValue;
+            }
+        };
     }
 
     private static Instant pointInTime(DataFetchingEnvironment environment) {

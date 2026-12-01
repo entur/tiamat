@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -98,10 +99,9 @@ public class StopPlaceMapFetcherTest {
     @Test
     public void returnsIndividualStopPlacesFromZoomThreshold() {
         StopPlace stopPlace = new StopPlace(new EmbeddableMultilingualString("Oslo S"));
-        DataFetchingEnvironment environment = environment(INDIVIDUAL_FROM_ZOOM);
-        when(stopPlaceFetcher.get(environment)).thenReturn(new PageImpl<>(List.of(stopPlace)));
+        when(stopPlaceFetcher.get(any())).thenReturn(new PageImpl<>(List.of(stopPlace)));
 
-        StopPlaceMapFetcher.StopPlaceMap result = fetcher.get(environment);
+        StopPlaceMapFetcher.StopPlaceMap result = fetcher.get(environment(INDIVIDUAL_FROM_ZOOM));
 
         assertThat(result.clustered()).isFalse();
         assertThat(result.clusters()).isEmpty();
@@ -153,6 +153,42 @@ public class StopPlaceMapFetcherTest {
     }
 
     @Test
+    public void defaultsPointInTimeToNowInIndividualMode() {
+        when(stopPlaceFetcher.get(any())).thenReturn(new PageImpl<>(List.of()));
+        Instant before = Instant.now();
+
+        fetcher.get(environment(INDIVIDUAL_FROM_ZOOM));
+
+        Instant pointInTime = capturedStopPlaceFetcherEnvironment().getArgument(POINT_IN_TIME);
+        assertThat(pointInTime).isBetween(before, Instant.now());
+    }
+
+    @Test
+    public void passesGivenPointInTimeToStopPlaceFetcherInIndividualMode() {
+        when(stopPlaceFetcher.get(any())).thenReturn(new PageImpl<>(List.of()));
+        Instant future = Instant.now().plus(Duration.ofDays(30));
+        DataFetchingEnvironment environment = environment(INDIVIDUAL_FROM_ZOOM);
+        when(environment.getArgument(POINT_IN_TIME)).thenReturn(future);
+
+        fetcher.get(environment);
+
+        assertThat(capturedStopPlaceFetcherEnvironment().<Instant>getArgument(POINT_IN_TIME)).isEqualTo(future);
+    }
+
+    @Test
+    public void keepsOtherArgumentsWhenDefaultingPointInTime() {
+        when(stopPlaceFetcher.get(any())).thenReturn(new PageImpl<>(List.of()));
+        DataFetchingEnvironment environment = environment(INDIVIDUAL_FROM_ZOOM);
+        when(environment.getArguments()).thenReturn(Map.of(IGNORE_STOPPLACE_ID, "NSR:StopPlace:1", INCLUDE_EXPIRED, true));
+
+        fetcher.get(environment);
+
+        DataFetchingEnvironment passed = capturedStopPlaceFetcherEnvironment();
+        assertThat(passed.<String>getArgument(IGNORE_STOPPLACE_ID)).isEqualTo("NSR:StopPlace:1");
+        assertThat(passed.<Boolean>getArgument(INCLUDE_EXPIRED)).isTrue();
+    }
+
+    @Test
     public void loadsStopPlacesOfSingleStopClustersInOneQuery() {
         StopPlace hamar = new StopPlace(new EmbeddableMultilingualString("Hamar"));
         ReflectionTestUtils.setField(hamar, "id", 42L);
@@ -164,6 +200,12 @@ public class StopPlaceMapFetcherTest {
 
         assertThat(result.clusters()).extracting(StopPlaceMapFetcher.Cluster::stopPlace).containsExactly(null, hamar);
         verify(stopPlaceRepository).findAllById(List.of(42L));
+    }
+
+    private DataFetchingEnvironment capturedStopPlaceFetcherEnvironment() {
+        ArgumentCaptor<DataFetchingEnvironment> captor = ArgumentCaptor.forClass(DataFetchingEnvironment.class);
+        verify(stopPlaceFetcher).get(captor.capture());
+        return captor.getValue();
     }
 
     private Instant capturedPointInTime() {
