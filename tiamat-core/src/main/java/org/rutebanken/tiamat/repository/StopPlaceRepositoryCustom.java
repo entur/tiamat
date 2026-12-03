@@ -41,7 +41,7 @@ public interface StopPlaceRepositoryCustom extends DataManagedObjectStructureRep
 
     Page<StopPlace> findStopPlacesWithin(double xMin, double yMin, double xMax, double yMax, String ignoreStopPlaceId, Instant pointInTime, Pageable pageable);
 
-    List<StopPlaceClusterDto> findStopPlaceClustersWithin(double xMin, double yMin, double xMax, double yMax, double cellSizeMeters, Instant pointInTime, String ignoreStopPlaceId, int maxClusters);
+    List<StopPlaceClusterDto> findStopPlaceClustersWithin(double xMin, double yMin, double xMax, double yMax, double cellSizeMeters, Instant pointInTime, String ignoreStopPlaceId, int limit);
 
     String findNearbyStopPlace(Envelope envelope, String name, StopTypeEnumeration stopTypeEnumeration);
 

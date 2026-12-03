@@ -44,20 +44,13 @@ import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.LONGITUDE_MIN;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.POINT_IN_TIME;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.ZOOM;
 
-/**
- * Serves stop places for a map view. Below the configured zoom level, stop places are aggregated into clusters
- * in the database; from that zoom level and in, individual stop places are returned as by stopPlaceBBox.
- */
 @Service("stopPlaceMapFetcher")
 @Transactional(readOnly = true)
 public class StopPlaceMapFetcher implements DataFetcher<StopPlaceMapFetcher.StopPlaceMap> {
 
-    public record StopPlaceMap(boolean clustered, List<Cluster> clusters, List<StopPlace> stopPlaces) {
+    public record StopPlaceMap(boolean clustered, boolean truncated, List<Cluster> clusters, List<StopPlace> stopPlaces) {
     }
 
-    /**
-     * A cluster as served by GraphQL. stopPlace is set only when the cluster holds a single stop place.
-     */
     public record Cluster(long count, double longitude, double latitude,
                           double lonMin, double latMin, double lonMax, double latMax,
                           StopPlace stopPlace) {
@@ -96,9 +89,10 @@ public class StopPlaceMapFetcher implements DataFetcher<StopPlaceMapFetcher.Stop
 
         if (zoom >= individualStopPlacesFromZoom) {
             Page<StopPlace> stopPlaces = (Page<StopPlace>) stopPlaceFetcher.get(withPointInTimeDefaultedToNow(environment));
-            return new StopPlaceMap(false, List.of(), stopPlaces.getContent());
+            return new StopPlaceMap(false, false, List.of(), stopPlaces.getContent());
         }
 
+        // One extra row tells whether the limit cut clusters off.
         List<StopPlaceClusterDto> clusters = stopPlaceRepository.findStopPlaceClustersWithin(
                 doubleArgument(environment, LONGITUDE_MIN),
                 doubleArgument(environment, LATITUDE_MIN),
@@ -107,12 +101,14 @@ public class StopPlaceMapFetcher implements DataFetcher<StopPlaceMapFetcher.Stop
                 cellSizeMeters(zoom),
                 pointInTime(environment),
                 environment.getArgument(IGNORE_STOPPLACE_ID),
-                maxClusters);
-        return new StopPlaceMap(true, withSingleStopPlaces(clusters), List.of());
+                maxClusters + 1);
+        boolean truncated = clusters.size() > maxClusters;
+        List<StopPlaceClusterDto> kept = truncated ? clusters.subList(0, maxClusters) : clusters;
+        return new StopPlaceMap(true, truncated, withSingleStopPlaces(kept), List.of());
     }
 
     /**
-     * Loads the stop places of all single-stop clusters in one query, so the client can show them as stop places.
+     * A single-stop cluster whose stop place was deleted after the cluster query is dropped.
      */
     private List<Cluster> withSingleStopPlaces(List<StopPlaceClusterDto> clusters) {
         List<Long> singleStopPlaceIds = clusters.stream()
@@ -122,21 +118,18 @@ public class StopPlaceMapFetcher implements DataFetcher<StopPlaceMapFetcher.Stop
         Map<Long, StopPlace> stopPlacesById = stopPlaceRepository.findAllById(singleStopPlaceIds).stream()
                 .collect(Collectors.toMap(StopPlace::getId, Function.identity()));
         return clusters.stream()
+                .filter(cluster -> cluster.singleStopPlaceId() == null || stopPlacesById.containsKey(cluster.singleStopPlaceId()))
                 .map(cluster -> Cluster.of(cluster, stopPlacesById.get(cluster.singleStopPlaceId())))
                 .toList();
     }
 
-    /**
-     * Width in Web Mercator meters of a square spanning clusterCellSizePixels on screen at the given zoom level.
-     */
-    double cellSizeMeters(int zoom) {
+    public double cellSizeMeters(int zoom) {
         return EARTH_CIRCUMFERENCE_METERS / (TILE_SIZE_PIXELS * Math.pow(2, zoom)) * clusterCellSizePixels;
     }
 
     /**
-     * stopPlaceBBox returns the highest version of each stop place, expired or not, when no point in time is given.
-     * The map shows stop places valid now at every zoom level, so individual mode gets the same default as clusters.
-     * With includeExpired, StopPlaceFetcher drops the point in time again.
+     * Without a point in time, stopPlaceBBox also returns expired stop places. Clusters default to now, so individual
+     * mode does too. StopPlaceFetcher still drops the point in time for includeExpired.
      */
     private static DataFetchingEnvironment withPointInTimeDefaultedToNow(DataFetchingEnvironment environment) {
         if (environment.getArgument(POINT_IN_TIME) != null) {

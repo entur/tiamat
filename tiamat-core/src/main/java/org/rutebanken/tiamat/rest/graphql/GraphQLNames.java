@@ -513,6 +513,7 @@ public class GraphQLNames {
     public static final String OUTPUT_TYPE_STOPPLACE_CLUSTER = "StopPlaceCluster";
     public static final String ZOOM = "zoom";
     public static final String CLUSTERED = "clustered";
+    public static final String CLUSTERS_TRUNCATED = "truncated";
     public static final String CLUSTERS = "clusters";
     public static final String STOP_PLACES = "stopPlaces";
     public static final String CLUSTER_COUNT = "count";

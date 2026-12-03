@@ -1516,6 +1516,9 @@ public class StopPlaceRegisterGraphQLSchema {
 
     private List<GraphQLArgument> createMapBboxArguments() {
         List<GraphQLArgument> arguments = createBboxArguments();
+        arguments.replaceAll(argument -> PAGE.equals(argument.getName()) || SIZE.equals(argument.getName())
+                ? argument.transform(builder -> builder.description(argument.getDescription() + " Only applies to individual StopPlaces, not to clusters."))
+                : argument);
         arguments.add(GraphQLArgument.newArgument()
                 .name(ZOOM)
                 .type(new GraphQLNonNull(GraphQLInt))
@@ -1548,7 +1551,13 @@ public class StopPlaceRegisterGraphQLSchema {
                         .description("True when the result holds clusters, false when it holds individual StopPlaces.")
                         .type(new GraphQLNonNull(GraphQLBoolean)))
                 .field(newFieldDefinition()
+                        .name(CLUSTERS_TRUNCATED)
+                        .description("True when the view held more clusters than the server-configured limit. " +
+                                "The smallest clusters were left out, so zoom in to see them.")
+                        .type(new GraphQLNonNull(GraphQLBoolean)))
+                .field(newFieldDefinition()
                         .name(CLUSTERS)
+                        .description("Largest first, up to a server-configured limit.")
                         .type(new GraphQLNonNull(new GraphQLList(new GraphQLNonNull(clusterObjectType)))))
                 .field(newFieldDefinition()
                         .name(STOP_PLACES)

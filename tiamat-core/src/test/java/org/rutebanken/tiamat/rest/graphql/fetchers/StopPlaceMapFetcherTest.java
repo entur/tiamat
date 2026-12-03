@@ -117,7 +117,42 @@ public class StopPlaceMapFetcherTest {
         fetcher.get(environment);
 
         verify(stopPlaceRepository).findStopPlaceClustersWithin(eq(10.0), eq(59.5), eq(11.5), eq(61.0),
-                eq(fetcher.cellSizeMeters(8)), any(), eq("NSR:StopPlace:1"), eq(MAX_CLUSTERS));
+                eq(fetcher.cellSizeMeters(8)), any(), eq("NSR:StopPlace:1"), eq(MAX_CLUSTERS + 1));
+    }
+
+    @Test
+    public void flagsTruncatedWhenMoreClustersThanTheLimit() {
+        StopPlaceMapFetcher limited = new StopPlaceMapFetcher(stopPlaceRepository, stopPlaceFetcher, INDIVIDUAL_FROM_ZOOM, 60, 2);
+        when(stopPlaceRepository.findStopPlaceClustersWithin(anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), any(), eq(3)))
+                .thenReturn(List.of(cluster(5, null), cluster(4, null), cluster(3, null)));
+
+        StopPlaceMapFetcher.StopPlaceMap result = limited.get(environment(8));
+
+        assertThat(result.truncated()).isTrue();
+        assertThat(result.clusters()).extracting(StopPlaceMapFetcher.Cluster::count).containsExactly(5L, 4L);
+    }
+
+    @Test
+    public void notTruncatedAtTheLimit() {
+        StopPlaceMapFetcher limited = new StopPlaceMapFetcher(stopPlaceRepository, stopPlaceFetcher, INDIVIDUAL_FROM_ZOOM, 60, 2);
+        when(stopPlaceRepository.findStopPlaceClustersWithin(anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), any(), eq(3)))
+                .thenReturn(List.of(cluster(5, null), cluster(4, null)));
+
+        StopPlaceMapFetcher.StopPlaceMap result = limited.get(environment(8));
+
+        assertThat(result.truncated()).isFalse();
+        assertThat(result.clusters()).hasSize(2);
+    }
+
+    @Test
+    public void dropsSingleStopClusterWhoseStopPlaceIsGone() {
+        when(stopPlaceRepository.findStopPlaceClustersWithin(anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), any(), anyInt()))
+                .thenReturn(List.of(cluster(4, null), cluster(1, 42L)));
+        when(stopPlaceRepository.findAllById(List.of(42L))).thenReturn(List.of());
+
+        StopPlaceMapFetcher.StopPlaceMap result = fetcher.get(environment(8));
+
+        assertThat(result.clusters()).extracting(StopPlaceMapFetcher.Cluster::count).containsExactly(4L);
     }
 
     @Test

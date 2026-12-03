@@ -16,9 +16,7 @@
 package org.rutebanken.tiamat.dtoassembling.dto;
 
 /**
- * A group of stop places aggregated in the database for map display.
- * The position is the mean of the member centroids; the bounds enclose all members.
- * When the cluster holds a single stop place, singleStopPlaceId is its database id, otherwise null.
+ * singleStopPlaceId is the database id of the stop place when the cluster holds exactly one, otherwise null.
  */
 public record StopPlaceClusterDto(
         long count,

@@ -25,6 +25,8 @@ import org.rutebanken.tiamat.model.SiteRefStructure;
 import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.model.StopTypeEnumeration;
 import org.rutebanken.tiamat.model.ValidBetween;
+import org.rutebanken.tiamat.rest.graphql.fetchers.StopPlaceMapFetcher;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -47,16 +49,18 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
             {
               stopPlaceMapBBox(lonMin: %s, latMin: %s, lonMax: %s, latMax: %s, zoom: %d) {
                 clustered
+                truncated
                 clusters { count longitude latitude lonMin latMin lonMax latMax stopPlace { id name { value } } }
                 stopPlaces { id }
               }
             }
             """;
 
+    @Autowired
+    private StopPlaceMapFetcher stopPlaceMapFetcher;
+
     /**
-     * At zoom 8 a cluster cell is about 37 km wide: the stops in central Oslo share a cell, Hamar gets its own.
-     * Children count through their parent, and expired stop places are left out.
-     * Only the single-stop cluster carries its stop place.
+     * At zoom 8 a cell is about 37 km wide: central Oslo shares one, Hamar gets its own.
      */
     @Test
     public void clustersStopPlacesBelowZoomThreshold() {
@@ -65,6 +69,7 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
         executeGraphqQLQueryOnly(MAP_QUERY.formatted(10.0, 59.5, 11.5, 61.0, 8))
                 .body("errors", anyOf(nullValue(), empty()))
                 .body("data.stopPlaceMapBBox.clustered", equalTo(true))
+                .body("data.stopPlaceMapBBox.truncated", equalTo(false))
                 .body("data.stopPlaceMapBBox.stopPlaces", empty())
                 .body("data.stopPlaceMapBBox.clusters", hasSize(2))
                 .body("data.stopPlaceMapBBox.clusters[0].count", equalTo(4))
@@ -96,9 +101,6 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
                 .body("data.stopPlaceMapBBox.clusters[0].count", equalTo(4));
     }
 
-    /**
-     * With includeExpired, the expired stop place is counted once, although it has two versions.
-     */
     @Test
     public void clustersIncludeExpiredStopPlacesOncePerStopPlace() {
         createTestStopPlaces();
@@ -120,9 +122,6 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
                 .body("data.stopPlaceMapBBox.clusters[1].count", equalTo(1));
     }
 
-    /**
-     * A stop place that opens in ten days is not on today's map, but is on the map for a later point in time.
-     */
     @Test
     public void clustersStopPlacesValidAtGivenPointInTime() {
         StopPlace tromso = stopPlace("Tromsø", 18.95, 69.65);
@@ -148,10 +147,6 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
                 .body("data.stopPlaceMapBBox.clusters[0].stopPlace.id", equalTo(tromso.getNetexId()));
     }
 
-    /**
-     * Web Mercator stops at about ±85.05° latitude, so the bounding box is clamped there: a world-wide box works,
-     * and a stop place nearer the pole than that is left out.
-     */
     @Test
     public void clampsBoundingBoxToWebMercatorLatitudes() {
         createTestStopPlaces();
@@ -165,38 +160,42 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
     }
 
     /**
-     * The limit keeps the clusters with the most stop places.
+     * JTS would otherwise swap the clamped bounds and search [85.05, 86] instead.
      */
+    @Test
+    public void returnsNoClustersWhenClampedLatitudesAreInverted() {
+        saveStopPlaceTransactional(stopPlace("Nær polen", 15.0, 85.5));
+
+        executeGraphqQLQueryOnly(MAP_QUERY.formatted(10.0, 86.0, 20.0, 89.0, 8))
+                .body("errors", anyOf(nullValue(), empty()))
+                .body("data.stopPlaceMapBBox.clusters", empty());
+    }
+
+    @Test
+    public void returnsNoClustersWhenLongitudesAreInverted() {
+        createTestStopPlaces();
+
+        executeGraphqQLQueryOnly(MAP_QUERY.formatted(11.5, 59.5, 10.0, 61.0, 8))
+                .body("errors", anyOf(nullValue(), empty()))
+                .body("data.stopPlaceMapBBox.clusters", empty());
+    }
+
     @Test
     public void limitsNumberOfClustersKeepingTheLargest() {
         createTestStopPlaces();
-        double cellSizeAtZoom8 = 40_075_016.686 / (256 * Math.pow(2, 8)) * 60;
 
         List<StopPlaceClusterDto> clusters = stopPlaceRepository.findStopPlaceClustersWithin(
-                10.0, 59.5, 11.5, 61.0, cellSizeAtZoom8, Instant.now(), null, 1);
+                10.0, 59.5, 11.5, 61.0, stopPlaceMapFetcher.cellSizeMeters(8), Instant.now(), null, 1);
 
         assertThat(clusters).hasSize(1);
         assertThat(clusters.getFirst().count()).isEqualTo(4);
         assertThat(clusters.getFirst().singleStopPlaceId()).isNull();
     }
 
-    /**
-     * A parent stop place without a centroid of its own is counted at the centroid of its children.
-     */
     @Test
     public void clustersParentWithoutCentroidAtItsChildren() {
-        StopPlace parent = new StopPlace(new EmbeddableMultilingualString("Trondheim S"));
-        parent.setParentStopPlace(true);
-        parent.setVersion(1L);
-        stopPlaceRepository.save(parent);
-
-        for (StopPlace child : List.of(stopPlace("Trondheim S tog", 10.39, 63.43), stopPlace("Trondheim S buss", 10.40, 63.44))) {
-            child.setVersion(1L);
-            child.setParentSiteRef(new SiteRefStructure(parent.getNetexId(), String.valueOf(parent.getVersion())));
-            stopPlaceRepository.save(child);
-            parent.getChildren().add(child);
-        }
-        stopPlaceRepository.save(parent);
+        StopPlace parent = saveParent("Trondheim S", null,
+                stopPlace("Trondheim S tog", 10.39, 63.43), stopPlace("Trondheim S buss", 10.40, 63.44));
 
         executeGraphqQLQueryOnly(MAP_QUERY.formatted(10.0, 63.0, 11.0, 64.0, 8))
                 .body("errors", anyOf(nullValue(), empty()))
@@ -208,8 +207,38 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
     }
 
     /**
-     * Individual mode shows stop places valid now, as clusters do, although stopPlaceBBox without a point in time
-     * also returns expired stop places.
+     * Both modes return a parent whose child is in view, even though the parent itself is not.
+     */
+    @Test
+    public void parentOutsideViewWithChildInsideIsInBothModes() {
+        StopPlace parent = saveParent("Bodø", new Coordinate(21.5, 65.5), stopPlace("Bodø kai", 20.9, 65.5));
+
+        executeGraphqQLQueryOnly(MAP_QUERY.formatted(20.0, 65.0, 21.0, 66.0, 8))
+                .body("errors", anyOf(nullValue(), empty()))
+                .body("data.stopPlaceMapBBox.clusters", hasSize(1))
+                .body("data.stopPlaceMapBBox.clusters[0].longitude", near(21.5))
+                .body("data.stopPlaceMapBBox.clusters[0].stopPlace.id", equalTo(parent.getNetexId()));
+
+        executeGraphqQLQueryOnly(MAP_QUERY.formatted(20.0, 65.0, 21.0, 66.0, 15))
+                .body("errors", anyOf(nullValue(), empty()))
+                .body("data.stopPlaceMapBBox.stopPlaces.id", hasItem(parent.getNetexId()));
+    }
+
+    @Test
+    public void stopPlaceOnTheEdgeIsInNeitherMode() {
+        saveStopPlaceTransactional(stopPlace("Kanten", 20.0, 65.5));
+
+        executeGraphqQLQueryOnly(MAP_QUERY.formatted(20.0, 65.0, 21.0, 66.0, 8))
+                .body("errors", anyOf(nullValue(), empty()))
+                .body("data.stopPlaceMapBBox.clusters", empty());
+
+        executeGraphqQLQueryOnly(MAP_QUERY.formatted(20.0, 65.0, 21.0, 66.0, 15))
+                .body("errors", anyOf(nullValue(), empty()))
+                .body("data.stopPlaceMapBBox.stopPlaces", empty());
+    }
+
+    /**
+     * Without a point in time, stopPlaceBBox also returns expired stop places. The map does not.
      */
     @Test
     public void returnsIndividualStopPlacesFromZoomThreshold() {
@@ -238,6 +267,24 @@ public class GraphQLResourceStopPlaceMapIntegrationTest extends AbstractGraphQLR
         executeGraphqQLQueryOnly(query)
                 .body("errors", anyOf(nullValue(), empty()))
                 .body("data.stopPlaceMapBBox.stopPlaces.id", hasItem(stops.expired.getNetexId()));
+    }
+
+    private StopPlace saveParent(String name, Coordinate centroid, StopPlace... children) {
+        StopPlace parent = new StopPlace(new EmbeddableMultilingualString(name));
+        parent.setParentStopPlace(true);
+        parent.setVersion(1L);
+        if (centroid != null) {
+            parent.setCentroid(geometryFactory.createPoint(centroid));
+        }
+        stopPlaceRepository.save(parent);
+
+        for (StopPlace child : children) {
+            child.setVersion(1L);
+            child.setParentSiteRef(new SiteRefStructure(parent.getNetexId(), String.valueOf(parent.getVersion())));
+            stopPlaceRepository.save(child);
+            parent.getChildren().add(child);
+        }
+        return stopPlaceRepository.save(parent);
     }
 
     /**
