@@ -109,25 +109,18 @@ public class PublicationDeliveryUnmarshaller {
             logger.debug("Valdiation enabled? {}", validateAgainstSchema);
         }
 
-        NeTExValidator.NetexVersion schemaVersionUsed = null;
         if(validateAgainstSchema) {
             BufferedInputStream bufferedInputStream = new BufferedInputStream(inputStream);
-            schemaVersionUsed = schemaVersionFor(readVersionAttribute(bufferedInputStream));
+            NeTExValidator.NetexVersion schemaVersion = schemaVersionFor(readVersionAttribute(bufferedInputStream));
             inputStream = bufferedInputStream;
-            logger.debug("Validating incoming publication delivery against NeTEx {} schema", schemaVersionUsed);
+            logger.debug("Validating incoming publication delivery against NeTEx {} schema", schemaVersion);
+            if (!identityConstraintChecking) {
+                return unmarshalValidatingWithoutIdentityConstraints(jaxbUnmarshaller, inputStream, schemaVersion);
+            }
+            jaxbUnmarshaller.setSchema(NeTExValidator.getNeTExValidator(schemaVersion).getSchema());
         }
 
         logger.debug("Unmarshalling incoming publication delivery structure. Schema validation enabled: {}", validateAgainstSchema);
-
-        if (validateAgainstSchema && !identityConstraintChecking) {
-            PublicationDeliveryStructure result = unmarshalValidatingWithoutIdentityConstraints(jaxbUnmarshaller, inputStream, schemaVersionUsed);
-            logger.debug("Done unmarshalling incoming publication delivery structure with schema validation, without identity constraint checking");
-            return result;
-        }
-
-        if (schemaVersionUsed != null) {
-            jaxbUnmarshaller.setSchema(NeTExValidator.getNeTExValidator(schemaVersionUsed).getSchema());
-        }
 
         JAXBElement<PublicationDeliveryStructure> jaxbElement = jaxbUnmarshaller.unmarshal(new StreamSource(inputStream), PublicationDeliveryStructure.class);
         PublicationDeliveryStructure publicationDeliveryStructure = jaxbElement.getValue();
@@ -158,6 +151,7 @@ public class PublicationDeliveryUnmarshaller {
         if (result instanceof JAXBElement<?> element) {
             result = element.getValue();
         }
+        logger.debug("Done unmarshalling incoming publication delivery structure with schema validation, without identity constraint checking");
         return (PublicationDeliveryStructure) result;
     }
 
