@@ -32,6 +32,7 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.rutebanken.tiamat.dtoassembling.dto.IdMappingDto;
 import org.rutebanken.tiamat.dtoassembling.dto.JbvCodeMappingDto;
+import org.rutebanken.tiamat.dtoassembling.dto.StopPlaceClusterDto;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.model.Quay;
 import org.rutebanken.tiamat.model.StopPlace;
@@ -86,8 +87,14 @@ public class StopPlaceRepositoryImpl implements StopPlaceRepositoryCustom {
      * The parent stop must be joined in as 'p' to allow checking the validity.
      */
     protected static final String SQL_STOP_PLACE_OR_PARENT_IS_VALID_AT_POINT_IN_TIME =
-            " ((p.netex_id IS NOT NULL AND (p.from_date IS NULL OR p.from_date <= :pointInTime) AND (p.to_date IS NULL OR p.to_date > :pointInTime))" +
-                    "  OR (p.netex_id IS NULL AND (s.from_date IS NULL OR s.from_date <= :pointInTime) AND (s.to_date IS NULL OR s.to_date > :pointInTime))) ";
+            " ((p.netex_id IS NOT NULL AND " + validAtPointInTime("p") + ")" +
+                    "  OR (p.netex_id IS NULL AND " + validAtPointInTime("s") + ")) ";
+
+    protected static final String SQL_STOP_PLACE_IS_VALID_AT_POINT_IN_TIME = validAtPointInTime("s") + " ";
+
+    private static String validAtPointInTime(String alias) {
+        return "(%1$s.from_date IS NULL OR %1$s.from_date <= :pointInTime) AND (%1$s.to_date IS NULL OR %1$s.to_date > :pointInTime)".formatted(alias);
+    }
 
     /**
      * Part of SQL that checks that either the stop place named as *s* or the parent named *p* is valid within a provided interval
@@ -115,6 +122,12 @@ public class StopPlaceRepositoryImpl implements StopPlaceRepositoryCustom {
      * When selecting stop places and there are multiple versions of the same stop place, and you only need the highest version by number.
      */
     protected static final String SQL_MAX_VERSION_OF_STOP_PLACE = "s.version = (select max(sv.version) from stop_place sv where sv.netex_id = s.netex_id) ";
+
+    /**
+     * Same rule as SQL_MAX_VERSION_OF_STOP_PLACE, several times faster when most of the table matches.
+     */
+    protected static final String SQL_NO_NEWER_VERSION_OF_STOP_PLACE =
+            "NOT EXISTS (SELECT 1 FROM stop_place sv WHERE sv.netex_id = s.netex_id AND sv.version > s.version) ";
 
     /**
      * Check stop place or it's parent for match in geometry filter.
@@ -203,6 +216,88 @@ public class StopPlaceRepositoryImpl implements StopPlaceRepositoryCustom {
         query.setMaxResults(pageable.getPageSize());
         List<StopPlace> stopPlaces = query.getResultList();
         return new PageImpl<>(stopPlaces, pageable, stopPlaces.size());
+    }
+
+    private static final double MAX_MERCATOR_LATITUDE = 85.05;
+
+    /**
+     * Uses the same rules as findStopPlacesWithin, so the map shows the same stop places on both sides of the zoom
+     * threshold: ST_Within, and a parent counts when one of its children is within. A parent without a centroid
+     * is placed at its children's.
+     * <p>
+     * JIT is off for this query: PostGIS function costs push the plan over jit_above_cost, and compiling took
+     * longer than running the query.
+     */
+    @Override
+    public List<StopPlaceClusterDto> findStopPlaceClustersWithin(double xMin, double yMin, double xMax, double yMax,
+                                                                 double cellSizeMeters, Instant pointInTime, String ignoreStopPlaceId,
+                                                                 int limit) {
+        double clampedYMin = Math.max(yMin, -MAX_MERCATOR_LATITUDE);
+        double clampedYMax = Math.min(yMax, MAX_MERCATOR_LATITUDE);
+        if (xMin > xMax || clampedYMin > clampedYMax) {
+            return List.of();
+        }
+        Geometry geometryFilter = geometryFactory.toGeometry(new Envelope(xMin, xMax, clampedYMin, clampedYMax));
+
+        String validity = pointInTime != null ? SQL_STOP_PLACE_IS_VALID_AT_POINT_IN_TIME : SQL_NO_NEWER_VERSION_OF_STOP_PLACE;
+        String ignore = ignoreStopPlaceId != null ? "AND s.netex_id <> :ignoreStopPlaceId " : "";
+        String ignoreChild = ignoreStopPlaceId != null ? "AND k.netex_id <> :ignoreStopPlaceId " : "";
+
+        // ST_Transform inside each branch keeps the scan parallel.
+        String topLevelWithin = "SELECT s.id, s.centroid, ST_Transform(s.centroid, 3857) AS mercator FROM stop_place s " +
+                "WHERE s.parent_site_ref IS NULL " +
+                "AND ST_Within(s.centroid, :filter) " +
+                ignore +
+                "AND " + validity;
+
+        String parentsOnlyThroughChildren = "SELECT s.id, coalesce(s.centroid, cp.centroid), " +
+                "ST_Transform(coalesce(s.centroid, cp.centroid), 3857) FROM stop_place s " +
+                "JOIN (SELECT DISTINCT k.parent_site_ref, k.parent_site_ref_version FROM stop_place k " +
+                "WHERE k.parent_site_ref IS NOT NULL AND ST_Within(k.centroid, :filter) " + ignoreChild + ") r " +
+                "ON s.netex_id = r.parent_site_ref AND CAST(s.version AS text) = r.parent_site_ref_version " +
+                "LEFT JOIN LATERAL (SELECT ST_Centroid(ST_Collect(k.centroid)) AS centroid FROM stop_place k " +
+                "WHERE s.centroid IS NULL " +
+                "AND k.parent_site_ref = s.netex_id AND k.parent_site_ref_version = CAST(s.version AS text)) cp ON true " +
+                "WHERE s.parent_stop_place = true " +
+                "AND (s.centroid IS NULL OR NOT ST_Within(s.centroid, :filter)) " +
+                ignore +
+                "AND " + validity;
+
+        String queryString = "SELECT count(*), avg(ST_X(c.centroid)), avg(ST_Y(c.centroid)), " +
+                "ST_XMin(ST_Extent(c.centroid)), ST_YMin(ST_Extent(c.centroid)), " +
+                "ST_XMax(ST_Extent(c.centroid)), ST_YMax(ST_Extent(c.centroid)), " +
+                "CASE WHEN count(*) = 1 THEN min(c.id) END " +
+                "FROM (" + topLevelWithin + "UNION ALL " + parentsOnlyThroughChildren + ") c " +
+                "GROUP BY floor(ST_X(c.mercator) / :cellSize), floor(ST_Y(c.mercator) / :cellSize) " +
+                "ORDER BY count(*) DESC " +
+                "LIMIT :limit";
+
+        entityManager.createNativeQuery("SELECT set_config('jit', 'off', true)").getSingleResult();
+
+        Query query = entityManager.createNativeQuery(queryString);
+        query.setParameter("filter", geometryFilter);
+        query.setParameter("cellSize", cellSizeMeters);
+        query.setParameter("limit", limit);
+        if (pointInTime != null) {
+            query.setParameter("pointInTime", Date.from(pointInTime));
+        }
+        if (ignoreStopPlaceId != null) {
+            query.setParameter("ignoreStopPlaceId", ignoreStopPlaceId);
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = query.getResultList();
+        return rows.stream()
+                .map(row -> new StopPlaceClusterDto(
+                        ((Number) row[0]).longValue(),
+                        ((Number) row[1]).doubleValue(),
+                        ((Number) row[2]).doubleValue(),
+                        ((Number) row[3]).doubleValue(),
+                        ((Number) row[4]).doubleValue(),
+                        ((Number) row[5]).doubleValue(),
+                        ((Number) row[6]).doubleValue(),
+                        row[7] != null ? ((Number) row[7]).longValue() : null))
+                .toList();
     }
 
     private static String getSubQueryString(String ignoreStopPlaceId) {
