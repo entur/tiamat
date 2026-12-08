@@ -136,6 +136,7 @@ public class PublicationDeliveryUnmarshaller {
     private static PublicationDeliveryStructure unmarshalValidatingWithoutIdentityConstraints(
             Unmarshaller jaxbUnmarshaller, InputStream inputStream, NeTExValidator.NetexVersion schemaVersion)
             throws JAXBException, IOException, SAXException {
+        logger.debug("Unmarshalling incoming publication delivery structure. Schema validation enabled: true");
         ValidatorHandler validatorHandler = NeTExValidator.getNeTExValidator(schemaVersion).getSchema().newValidatorHandler();
         validatorHandler.setFeature(IDENTITY_CONSTRAINT_CHECKING_FEATURE, false);
         validatorHandler.setErrorHandler(new ThrowingErrorHandler());
@@ -151,8 +152,9 @@ public class PublicationDeliveryUnmarshaller {
         if (result instanceof JAXBElement<?> element) {
             result = element.getValue();
         }
+        PublicationDeliveryStructure publicationDeliveryStructure = (PublicationDeliveryStructure) result;
         logger.debug("Done unmarshalling incoming publication delivery structure with schema validation, without identity constraint checking");
-        return (PublicationDeliveryStructure) result;
+        return publicationDeliveryStructure;
     }
 
     private static XMLReader newSecureXmlReader() throws SAXException {
