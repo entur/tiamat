@@ -110,7 +110,7 @@ public class PublicationDeliveryUnmarshaller {
 
     /**
      * Unmarshals the stream into a publication delivery. A subclass can override this method to
-     * change how the stream is unmarshalled and validated.
+     * unmarshal and validate the stream in another way.
      *
      * @param schema the schema to validate against, or null when validation is off
      */
