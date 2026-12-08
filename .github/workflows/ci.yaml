@@ -120,6 +120,6 @@ jobs:
 
   docker-scan:
     needs: [ image ]
-    uses: entur/gha-security/.github/workflows/docker-scan.yml@v2.17.0
+    uses: entur/gha-security/.github/workflows/docker-scan.yml@v2
     with:
       image_artifact: tiamat
