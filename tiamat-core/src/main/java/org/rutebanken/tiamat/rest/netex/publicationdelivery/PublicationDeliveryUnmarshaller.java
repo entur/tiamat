@@ -19,27 +19,20 @@ import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBElement;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
-import jakarta.xml.bind.UnmarshallerHandler;
 import org.entur.netex2.model.PublicationDeliveryStructure;
 import org.entur.netex2.validation.NeTExValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.xml.sax.ErrorHandler;
-import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
-import org.xml.sax.SAXParseException;
-import org.xml.sax.XMLReader;
 
-import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.parsers.SAXParserFactory;
-import javax.xml.validation.ValidatorHandler;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.stream.StreamSource;
+import javax.xml.validation.Schema;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -78,9 +71,6 @@ public class PublicationDeliveryUnmarshaller {
 
     private static final XMLInputFactory XML_INPUT_FACTORY = XMLInputFactory.newFactory();
 
-    private static final String IDENTITY_CONSTRAINT_CHECKING_FEATURE =
-            "http://apache.org/xml/features/validation/identity-constraint-checking";
-
     static {
         XML_INPUT_FACTORY.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         XML_INPUT_FACTORY.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
@@ -88,9 +78,6 @@ public class PublicationDeliveryUnmarshaller {
 
     @Value("${publicationDeliveryUnmarshaller.validateAgainstSchema:true}")
     private boolean validateAgainstSchema;
-
-    @Value("${publicationDeliveryUnmarshaller.identityConstraintChecking:true}")
-    private boolean identityConstraintChecking = true;
 
     public PublicationDeliveryUnmarshaller() throws IOException, SAXException {
         NeTExValidator.getNeTExValidator();
@@ -109,16 +96,27 @@ public class PublicationDeliveryUnmarshaller {
             logger.debug("Valdiation enabled? {}", validateAgainstSchema);
         }
 
+        Schema schema = null;
         if(validateAgainstSchema) {
             BufferedInputStream bufferedInputStream = new BufferedInputStream(inputStream);
             NeTExValidator.NetexVersion schemaVersion = schemaVersionFor(readVersionAttribute(bufferedInputStream));
             inputStream = bufferedInputStream;
             logger.debug("Validating incoming publication delivery against NeTEx {} schema", schemaVersion);
-            if (!identityConstraintChecking) {
-                return unmarshalValidatingWithoutIdentityConstraints(jaxbUnmarshaller, inputStream, schemaVersion);
-            }
-            jaxbUnmarshaller.setSchema(NeTExValidator.getNeTExValidator(schemaVersion).getSchema());
+            schema = NeTExValidator.getNeTExValidator(schemaVersion).getSchema();
         }
+
+        return unmarshal(jaxbUnmarshaller, inputStream, schema);
+    }
+
+    /**
+     * Unmarshals the stream into a publication delivery. A subclass can override this method to
+     * change how the stream is unmarshalled and validated.
+     *
+     * @param schema the schema to validate against, or null when validation is off
+     */
+    protected PublicationDeliveryStructure unmarshal(Unmarshaller jaxbUnmarshaller, InputStream inputStream, Schema schema)
+            throws JAXBException, IOException, SAXException {
+        jaxbUnmarshaller.setSchema(schema);
 
         logger.debug("Unmarshalling incoming publication delivery structure. Schema validation enabled: {}", validateAgainstSchema);
 
@@ -126,66 +124,6 @@ public class PublicationDeliveryUnmarshaller {
         PublicationDeliveryStructure publicationDeliveryStructure = jaxbElement.getValue();
         logger.debug("Done unmarshalling incoming publication delivery structure with schema validation enabled: {}", validateAgainstSchema);
         return publicationDeliveryStructure;
-    }
-
-    /**
-     * Validates the document against the schema in the same pass as the unmarshalling, with the
-     * identity constraint checks (key, keyref and unique) switched off. All other schema checks stay on.
-     * The parser refuses a DOCTYPE and external entities.
-     */
-    private static PublicationDeliveryStructure unmarshalValidatingWithoutIdentityConstraints(
-            Unmarshaller jaxbUnmarshaller, InputStream inputStream, NeTExValidator.NetexVersion schemaVersion)
-            throws JAXBException, IOException, SAXException {
-        logger.debug("Unmarshalling incoming publication delivery structure. Schema validation enabled: true");
-        ValidatorHandler validatorHandler = NeTExValidator.getNeTExValidator(schemaVersion).getSchema().newValidatorHandler();
-        validatorHandler.setFeature(IDENTITY_CONSTRAINT_CHECKING_FEATURE, false);
-        validatorHandler.setErrorHandler(new ThrowingErrorHandler());
-        UnmarshallerHandler unmarshallerHandler = jaxbUnmarshaller.getUnmarshallerHandler();
-        validatorHandler.setContentHandler(unmarshallerHandler);
-
-        XMLReader xmlReader = newSecureXmlReader();
-        xmlReader.setContentHandler(validatorHandler);
-        xmlReader.setErrorHandler(new ThrowingErrorHandler());
-        xmlReader.parse(new InputSource(inputStream));
-
-        Object result = unmarshallerHandler.getResult();
-        if (result instanceof JAXBElement<?> element) {
-            result = element.getValue();
-        }
-        PublicationDeliveryStructure publicationDeliveryStructure = (PublicationDeliveryStructure) result;
-        logger.debug("Done unmarshalling incoming publication delivery structure with schema validation, without identity constraint checking");
-        return publicationDeliveryStructure;
-    }
-
-    private static XMLReader newSecureXmlReader() throws SAXException {
-        try {
-            SAXParserFactory factory = SAXParserFactory.newInstance();
-            factory.setNamespaceAware(true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            return factory.newSAXParser().getXMLReader();
-        } catch (ParserConfigurationException e) {
-            throw new SAXException(e);
-        }
-    }
-
-    /** Rethrows every error, so that the position and the reason of a schema error reach the caller. */
-    private static final class ThrowingErrorHandler implements ErrorHandler {
-        @Override
-        public void warning(SAXParseException exception) {
-            logger.debug("Schema warning: {}", exception.getMessage());
-        }
-
-        @Override
-        public void error(SAXParseException exception) throws SAXException {
-            throw exception;
-        }
-
-        @Override
-        public void fatalError(SAXParseException exception) throws SAXException {
-            throw exception;
-        }
     }
 
     /**

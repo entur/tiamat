@@ -17,6 +17,7 @@ package org.rutebanken.tiamat.rest.netex.publicationdelivery;
 
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.UnmarshalException;
+import jakarta.xml.bind.Unmarshaller;
 import org.entur.netex2.model.PublicationDeliveryStructure;
 import org.entur.netex2.model.SiteFrame;
 import org.entur.netex2.validation.NeTExValidator.NetexVersion;
@@ -24,8 +25,8 @@ import org.junit.Test;
 import org.rutebanken.tiamat.netex.mapping.NetexMultilingualStringHelper;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.xml.sax.SAXException;
-import org.xml.sax.SAXParseException;
 
+import javax.xml.validation.Schema;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,7 +34,6 @@ import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
 
 
 public class PublicationDeliveryUnmarshallerTest {
@@ -184,79 +184,42 @@ public class PublicationDeliveryUnmarshallerTest {
         assertThat(publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame()).hasSize(1);
     }
 
-    private static final String KEYREF_FIXTURE = "/publicationdelivery/keyref-broken-topographic-place.xml";
+    private static class SchemaRecordingUnmarshaller extends PublicationDeliveryUnmarshaller {
+        private boolean hookCalled;
+        private Schema receivedSchema;
 
-    private static final String TOPOGRAPHIC_PLACES = "<topographicPlaces><TopographicPlace id=\"TST:TopographicPlace:999\" version=\"1\">"
-            + "<Descriptor><Name>Test place</Name></Descriptor><TopographicPlaceType>municipality</TopographicPlaceType>"
-            + "</TopographicPlace></topographicPlaces>";
+        SchemaRecordingUnmarshaller() throws IOException, SAXException {
+            super();
+        }
 
-    private static String readKeyrefFixture() throws IOException {
-        try (InputStream in = PublicationDeliveryUnmarshallerTest.class.getResourceAsStream(KEYREF_FIXTURE)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        @Override
+        protected PublicationDeliveryStructure unmarshal(Unmarshaller jaxbUnmarshaller, InputStream inputStream, Schema schema)
+                throws JAXBException, IOException, SAXException {
+            hookCalled = true;
+            receivedSchema = schema;
+            return super.unmarshal(jaxbUnmarshaller, inputStream, schema);
         }
     }
 
-    private static PublicationDeliveryUnmarshaller withoutIdentityConstraints() throws IOException, SAXException {
-        PublicationDeliveryUnmarshaller unmarshaller = validatingUnmarshaller();
-        ReflectionTestUtils.setField(unmarshaller, "identityConstraintChecking", false);
-        return unmarshaller;
-    }
-
     @Test
-    public void acceptsBrokenKeyrefWhenIdentityConstraintCheckingIsOff() throws Exception {
-        PublicationDeliveryStructure publicationDelivery = withoutIdentityConstraints()
-                .unmarshal(toStream(readKeyrefFixture()));
+    public void passesSchemaToUnmarshalHookOnlyWhenValidationIsOn() throws Exception {
+        SchemaRecordingUnmarshaller validating = new SchemaRecordingUnmarshaller();
+        ReflectionTestUtils.setField(validating, "validateAgainstSchema", true);
 
-        assertThat(publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame()).hasSize(1);
-    }
+        PublicationDeliveryStructure publicationDelivery = validating
+                .unmarshal(toStream(STOP_PLACE_WITH_PLACE_EQUIPMENTS_ID.formatted("1.15:NO-NeTEx-stops:1.5")));
 
-    @Test
-    public void rejectsBrokenKeyrefByDefault() throws Exception {
-        String xml = readKeyrefFixture();
+        assertThat(validating.hookCalled).isTrue();
+        assertThat(validating.receivedSchema).isNotNull();
+        assertThat(publicationDelivery).isNotNull();
 
-        assertThatThrownBy(() -> validatingUnmarshaller().unmarshal(toStream(xml)))
-                .hasStackTraceContaining("cvc-identity-constraint");
-    }
+        SchemaRecordingUnmarshaller notValidating = new SchemaRecordingUnmarshaller();
+        ReflectionTestUtils.setField(notValidating, "validateAgainstSchema", false);
 
-    @Test
-    public void reportsEnumerationErrorWithPositionWhenIdentityConstraintCheckingIsOff() throws Exception {
-        String xml = readKeyrefFixture()
-                .replace("<stopPlaces>", TOPOGRAPHIC_PLACES + "<stopPlaces>")
-                .replace("busStation", "notARealType");
-        int expectedLine = xml.substring(0, xml.indexOf("<StopPlaceType>")).split("\n", -1).length;
+        notValidating.unmarshal(toStream(STOP_PLACE_WITH_PLACE_EQUIPMENTS_ID.formatted("1.15:NO-NeTEx-stops:1.5")));
 
-        PublicationDeliveryUnmarshaller unmarshaller = withoutIdentityConstraints();
-        Throwable thrown = catchThrowable(() -> unmarshaller.unmarshal(toStream(xml)));
-
-        SAXParseException parseException = findSaxParseException(thrown);
-        assertThat(parseException).as("SAXParseException in %s", thrown).isNotNull();
-        assertThat(parseException.getMessage()).contains("cvc-enumeration-valid").contains("notARealType");
-        assertThat(parseException.getLineNumber()).isEqualTo(expectedLine);
-        assertThat(parseException.getColumnNumber()).isGreaterThan(0);
-    }
-
-    @Test
-    public void refusesExternalEntityWhenIdentityConstraintCheckingIsOff() throws Exception {
-        String xml = readKeyrefFixture()
-                .replace("<PublicationDelivery ", "<!DOCTYPE PublicationDelivery [<!ENTITY secret SYSTEM \"file:///etc/hostname\">]>\n<PublicationDelivery ")
-                .replace("<Name>Keyref test</Name>", "<Name>&secret;</Name>");
-
-        PublicationDeliveryUnmarshaller unmarshaller = withoutIdentityConstraints();
-
-        assertThatThrownBy(() -> unmarshaller.unmarshal(toStream(xml))).isNotNull();
-    }
-
-    private static SAXParseException findSaxParseException(Throwable throwable) {
-        for (Throwable t = throwable; t != null; t = t.getCause()) {
-            if (t instanceof SAXParseException saxParseException) {
-                return saxParseException;
-            }
-            if (t instanceof jakarta.xml.bind.JAXBException jaxbException
-                    && jaxbException.getLinkedException() instanceof SAXParseException linked) {
-                return linked;
-            }
-        }
-        return null;
+        assertThat(notValidating.hookCalled).isTrue();
+        assertThat(notValidating.receivedSchema).isNull();
     }
 
     private static PublicationDeliveryUnmarshaller validatingUnmarshaller() throws IOException, SAXException {
