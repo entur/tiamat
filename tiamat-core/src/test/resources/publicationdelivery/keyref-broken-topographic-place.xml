@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PublicationDelivery xmlns="http://www.netex.org.uk/netex" xmlns:gml="http://www.opengis.net/gml/3.2" version="1.15:NO-NeTEx-stops:1.4">
+  <PublicationTimestamp>2026-12-08T10:00:00.000</PublicationTimestamp>
+  <ParticipantRef>test</ParticipantRef>
+  <dataObjects>
+    <SiteFrame id="TST:SiteFrame:1" version="1">
+      <stopPlaces>
+        <StopPlace id="TST:StopPlace:1" version="1">
+          <Name>Keyref test</Name>
+          <TopographicPlaceRef ref="TST:TopographicPlace:999" version="1"/>
+          <StopPlaceType>busStation</StopPlaceType>
+        </StopPlace>
+      </stopPlaces>
+    </SiteFrame>
+  </dataObjects>
+</PublicationDelivery>
