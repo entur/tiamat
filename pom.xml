@@ -20,7 +20,7 @@
     <parent>
         <groupId>org.entur.ror</groupId>
         <artifactId>superpom</artifactId>
-        <version>7.1.0</version>
+        <version>7.7.0</version>
     </parent>
 
     <groupId>org.rutebanken</groupId>
@@ -64,7 +64,7 @@
         <java.version>25</java.version>
         <graphql-java.version>20.9</graphql-java.version>
         <graphql-java-extended-scalars.version>20.2</graphql-java-extended-scalars.version>
-        <awssdk.version>2.55.14</awssdk.version>
+        <awssdk.version>2.60.4</awssdk.version>
     </properties>
 
     <!--
