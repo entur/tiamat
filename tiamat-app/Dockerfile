@@ -1,4 +1,4 @@
-FROM bellsoft/liberica-openjre-debian:25
+FROM bellsoft/liberica-openjre-debian:27
 WORKDIR /deployments
 COPY target/tiamat.jar tiamat.jar
 RUN addgroup --gid 2000 appuser && adduser --uid 2000 --disabled-password --ingroup appuser appuser
