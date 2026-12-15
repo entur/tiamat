@@ -1,0 +1,161 @@
+# Minor and patch updates come as one PR per ecosystem (group minor-and-patch).
+# Freyja merges a group only if it would merge each update in it alone.
+# Majors, security updates, @types/* (no release notes), docker, helm and
+# terraform get one PR per dependency.
+# 4 day cooldown, except for the Entur packages listed under exclude.
+# Same file in every repo: comment out the ecosystems the repo does not use.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Oslo"
+    open-pull-requests-limit: 100
+    groups:
+      minor-and-patch:
+        applies-to: "version-updates"
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    cooldown:
+      default-days: 4
+      exclude: ["entur/*"]
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  #   - package-ecosystem: "gradle"
+  #     directories: ["/"]
+  #     schedule:
+  #       interval: "weekly"
+  #       day: "monday"
+  #       time: "06:00"
+  #       timezone: "Europe/Oslo"
+  #     open-pull-requests-limit: 100
+  #     groups:
+  #       minor-and-patch:
+  #         applies-to: "version-updates"
+  #         patterns: ["*"]
+  #         update-types: ["minor", "patch"]
+  #     cooldown:
+  #       default-days: 4
+  #       exclude: ["org.entur*", "org.rutebanken*"]
+  #     commit-message:
+  #       prefix: "chore"
+  #       include: "scope"
+
+  - package-ecosystem: "maven"
+    directories: ["/"]
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Oslo"
+    open-pull-requests-limit: 100
+    groups:
+      # graphql-java-extended-scalars must have the same major as graphql-java.
+      graphql-java:
+        applies-to: "version-updates"
+        patterns: ["com.graphql-java:graphql-java", "com.graphql-java:graphql-java-extended-scalars"]
+        update-types: ["major"]
+      minor-and-patch:
+        applies-to: "version-updates"
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    cooldown:
+      default-days: 4
+      exclude: ["org.entur*", "org.rutebanken*"]
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  #   - package-ecosystem: "npm"
+  #     directories: ["/"]
+  #     schedule:
+  #       interval: "weekly"
+  #       day: "monday"
+  #       time: "06:00"
+  #       timezone: "Europe/Oslo"
+  #     open-pull-requests-limit: 100
+  #     groups:
+  #       minor-and-patch:
+  #         applies-to: "version-updates"
+  #         patterns: ["*"]
+  #         exclude-patterns: ["@types/*"]
+  #         update-types: ["minor", "patch"]
+  #     cooldown:
+  #       default-days: 4
+  #       exclude: ["@entur/*"]
+  #     commit-message:
+  #       prefix: "chore"
+  #       include: "scope"
+
+  #   - package-ecosystem: "bun"
+  #     directories: ["/"]
+  #     schedule:
+  #       interval: "weekly"
+  #       day: "monday"
+  #       time: "06:00"
+  #       timezone: "Europe/Oslo"
+  #     open-pull-requests-limit: 100
+  #     groups:
+  #       minor-and-patch:
+  #         applies-to: "version-updates"
+  #         patterns: ["*"]
+  #         exclude-patterns: ["@types/*"]
+  #         update-types: ["minor", "patch"]
+  #     cooldown:
+  #       default-days: 4
+  #       exclude: ["@entur/*"]
+  #     commit-message:
+  #       prefix: "chore"
+  #       include: "scope"
+
+  - package-ecosystem: "docker"
+    directories: ["/", "/[!.]*"]
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Oslo"
+    open-pull-requests-limit: 100
+    cooldown:
+      default-days: 4
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  #   - package-ecosystem: "helm"
+  #     directories: ["/helm/*"]
+  #     schedule:
+  #       interval: "weekly"
+  #       day: "monday"
+  #       time: "06:00"
+  #       timezone: "Europe/Oslo"
+  #     open-pull-requests-limit: 100
+  #     cooldown:
+  #       default-days: 4
+  #       exclude: ["common"]
+  #     commit-message:
+  #       prefix: "chore"
+  #       include: "scope"
+
+  #   - package-ecosystem: "terraform"
+  #     directories: ["/terraform"]
+  #     schedule:
+  #       interval: "weekly"
+  #       day: "monday"
+  #       time: "06:00"
+  #       timezone: "Europe/Oslo"
+  #     open-pull-requests-limit: 100
+  #     # entur/terraform-google-cloud-storage needs kubernetes ~> 2.0.
+  #     ignore:
+  #       - dependency-name: "hashicorp/kubernetes"
+  #         update-types: ["version-update:semver-major"]
+  #     cooldown:
+  #       default-days: 4
+  #     commit-message:
+  #       prefix: "chore"
+  #       include: "scope"
