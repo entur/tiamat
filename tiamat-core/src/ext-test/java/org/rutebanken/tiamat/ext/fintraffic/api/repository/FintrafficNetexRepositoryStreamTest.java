@@ -106,6 +106,15 @@ public class FintrafficNetexRepositoryStreamTest extends TiamatIntegrationTest {
         insert("S8", "StopPlace", "CURRENT", "", key("rail", "HSL", "049"));
         insert("SSP3", "ScheduledStopPoint", "CURRENT", "S3", key("rail", "HSL", "049"));
         insert("PSA3", "PassengerStopAssignment", "CURRENT", "S3", key("rail", "HSL", "049"));
+        // S9 has municipality 093. Its parking P9 still holds the old municipality 094,
+        // as after a stop place edit before the update task runs.
+        insert("S9", "StopPlace", "CURRENT", "", key("tram", "OTH", "093"));
+        insert("P9", "Parking", "CURRENT", "S9", key("tram", "OTH", "094"));
+        // C10 is a child of S10. The row of C10 holds the modes of both, and P10 copies only bus.
+        insert("S10", "StopPlace", "CURRENT", "", key("bus", "OTH", "095"));
+        insert("C10", "StopPlace", "CURRENT", "S10",
+                "{\"transportModes\":[\"bus\",\"rail\"],\"areaCodes\":[\"OTH\"],\"municipalityCodes\":[\"095\"]}");
+        insert("P10", "Parking", "CURRENT", "C10", key("bus", "OTH", "095"));
     }
 
     private List<ReadApiEntityOutRecord> stream(FintrafficReadApiSearchKey key, Set<ReadApiEntityType> types) {
@@ -137,7 +146,34 @@ public class FintrafficNetexRepositoryStreamTest extends TiamatIntegrationTest {
         assertThat(ids(rows), containsInAnyOrder(
                 "TopographicPlace:T1", "FareZone:F1",
                 "StopPlace:S1", "StopPlace:C3", "StopPlace:S3", "StopPlace:S7",
-                "Parking:P1", "Parking:P3", "Parking:P7"));
+                "StopPlace:S9", "StopPlace:C10", "StopPlace:S10",
+                "Parking:P1", "Parking:P3", "Parking:P7", "Parking:P9", "Parking:P10"));
+    }
+
+    /** The filter reads the stop place row, not the stale copy in the parking row. */
+    @Test
+    public void parkingFilterReadsTheParentStopPlaceRow() {
+        List<ReadApiEntityOutRecord> current = stream(
+                new FintrafficReadApiSearchKey(null, null, new String[]{"093"}),
+                Set.of(ReadApiEntityType.Parking));
+        assertThat(ids(current), containsInAnyOrder(
+                "TopographicPlace:T1", "FareZone:F1", "StopPlace:S9", "Parking:P9"));
+
+        List<ReadApiEntityOutRecord> old = stream(
+                new FintrafficReadApiSearchKey(null, null, new String[]{"094"}),
+                Set.of(ReadApiEntityType.Parking));
+        assertThat(ids(old), containsInAnyOrder("TopographicPlace:T1", "FareZone:F1"));
+    }
+
+    /** The key of the child stop place row holds the merged modes, and the parking row does not. */
+    @Test
+    public void parkingFilterUsesTheMergedKeyOfTheChildStopPlace() {
+        List<ReadApiEntityOutRecord> rows = stream(
+                new FintrafficReadApiSearchKey(new String[]{"rail"}, new String[]{"OTH"}, null),
+                Set.of(ReadApiEntityType.Parking));
+
+        assertThat(ids(rows), containsInAnyOrder(
+                "TopographicPlace:T1", "FareZone:F1", "StopPlace:C10", "StopPlace:S10", "Parking:P10"));
     }
 
     @Test
@@ -192,8 +228,9 @@ public class FintrafficNetexRepositoryStreamTest extends TiamatIntegrationTest {
                 "ScheduledStopPoint:SSP1", "ScheduledStopPoint:SSP3",
                 "PassengerStopAssignment:PSA1", "PassengerStopAssignment:PSA3",
                 "TopographicPlace:T1",
-                "StopPlace:C3", "StopPlace:S1", "StopPlace:S2", "StopPlace:S3", "StopPlace:S7", "StopPlace:S8",
-                "Parking:P1", "Parking:P3", "Parking:P4", "Parking:P5", "Parking:P7",
+                "StopPlace:C10", "StopPlace:C3", "StopPlace:S1", "StopPlace:S10", "StopPlace:S2", "StopPlace:S3",
+                "StopPlace:S7", "StopPlace:S8", "StopPlace:S9",
+                "Parking:P1", "Parking:P10", "Parking:P3", "Parking:P4", "Parking:P5", "Parking:P7", "Parking:P9",
                 "FareZone:F1"));
     }
 

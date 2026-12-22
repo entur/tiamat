@@ -116,22 +116,25 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
      * </ul>
      * The select returns no ScheduledStopPoint and no PassengerStopAssignment.
      * The query never returns a parking without a live parent stop place.
-     * The filters apply to the parking row only. The query adds a stop place because a returned parking needs it,
-     * so the query does not check the search key of that stop place.
+     * The filters apply to the row of the parent stop place that the query reads in the {@code EXISTS},
+     * and not to the parking row. The query adds a stop place because a returned parking needs it,
+     * so the query does not check the search key of an ancestor that it adds only for that reason.
      */
     private static String parkingsSelect(List<String> filters) {
-        // The filters apply to the parking row k, because the first select of the CTE reads only k.
-        String filterClause = filters.isEmpty() ? "" : " AND " + String.join(" AND ", filters);
+        // The filters name search_key without a prefix. In the EXISTS, k and s both have the column,
+        // so the prefix s. points each filter at the parent stop place row.
+        String filterClause = filters.isEmpty() ? ""
+                : " AND " + String.join(" AND ", filters).replace("search_key", "s.search_key");
         return """
             WITH RECURSIVE parkings AS (
                 SELECT k.id, k.parent_refs
                 FROM ext_fintraffic_netex_entity k
                 WHERE k.status IN ('STALE', 'CURRENT') AND k.type = 'Parking'
-            """ + filterClause + """
-
                   AND EXISTS (
                       SELECT 1 FROM ext_fintraffic_netex_entity s
                       WHERE s.id = ANY (k.parent_refs) AND s.type = 'StopPlace' AND s.status IN ('STALE', 'CURRENT')
+            """ + filterClause + """
+
                   )
             ), stop_places(id) AS (
                 SELECT unnest(parent_refs) FROM parkings

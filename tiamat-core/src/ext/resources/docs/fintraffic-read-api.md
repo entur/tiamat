@@ -98,7 +98,7 @@ The path assumes the context path `/api`, which PETI sets.
 - The response holds the Parkings that match the other filters, the Stop Places that those Parkings reference, every ancestor of those Stop Places, and the municipality TopographicPlace and valid FareZone entities
 - The response holds no ScheduledStopPoint and no PassengerStopAssignment
 - A Parking is in the response only when its `parent_refs` holds a Stop Place with status `CURRENT` or `STALE`. A Parking without a parent Stop Place, or with a deleted parent Stop Place, is not returned
-- The other parameters apply to the Parking through the search key of its parent Stop Place, and every parameter must match
+- The other parameters apply to the Parking through the current search key of the row of its parent Stop Place, and every parameter must match. A Parking row has its own copy of that key, and the request does not read it
 - A Stop Place that a returned Parking needs is in the response without a check of its own search key
 - A request without `entityTypes` is unchanged
 - Content-Type: `application/xml`
