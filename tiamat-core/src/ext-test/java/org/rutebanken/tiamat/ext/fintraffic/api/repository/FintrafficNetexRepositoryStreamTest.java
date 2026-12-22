@@ -101,6 +101,11 @@ public class FintrafficNetexRepositoryStreamTest extends TiamatIntegrationTest {
         // stop-place-only entities of S1
         insert("SSP1", "ScheduledStopPoint", "CURRENT", "S1", key("bus", "HSL", "091"));
         insert("PSA1", "PassengerStopAssignment", "CURRENT", "S1", key("bus", "HSL", "091"));
+        // S8 is a rail stop place in the same area as S3 and C3, with no parking.
+        // SSP3 and PSA3 belong to S3 and match the same area and mode.
+        insert("S8", "StopPlace", "CURRENT", "", key("rail", "HSL", "049"));
+        insert("SSP3", "ScheduledStopPoint", "CURRENT", "S3", key("rail", "HSL", "049"));
+        insert("PSA3", "PassengerStopAssignment", "CURRENT", "S3", key("rail", "HSL", "049"));
     }
 
     private List<ReadApiEntityOutRecord> stream(FintrafficReadApiSearchKey key, Set<ReadApiEntityType> types) {
@@ -145,6 +150,9 @@ public class FintrafficNetexRepositoryStreamTest extends TiamatIntegrationTest {
                 "TopographicPlace:T1", "FareZone:F1", "StopPlace:S1", "Parking:P1"));
     }
 
+    /**
+     * S8, SSP3 and PSA3 match rail in area HSL but are no parking data. A filter-only query returns them.
+     */
     @Test
     public void parkingCombinesFiltersWithAnd() {
         List<ReadApiEntityOutRecord> rows = stream(
@@ -155,6 +163,10 @@ public class FintrafficNetexRepositoryStreamTest extends TiamatIntegrationTest {
                 "TopographicPlace:T1", "FareZone:F1", "StopPlace:C3", "StopPlace:S3", "Parking:P3"));
     }
 
+    /**
+     * Regression guard. A match of nothing looks the same with and without the filter, so this test
+     * cannot fail without the change.
+     */
     @Test
     public void parkingWithNoMatchReturnsOnlyReferenceData() {
         List<ReadApiEntityOutRecord> rows = stream(
@@ -177,10 +189,10 @@ public class FintrafficNetexRepositoryStreamTest extends TiamatIntegrationTest {
     @Test
     public void withoutEntityTypesReturnsEveryLiveEntityInCollectionOrder() {
         assertThat(ids(stream(noFilter(), Set.of())), contains(
-                "ScheduledStopPoint:SSP1",
-                "PassengerStopAssignment:PSA1",
+                "ScheduledStopPoint:SSP1", "ScheduledStopPoint:SSP3",
+                "PassengerStopAssignment:PSA1", "PassengerStopAssignment:PSA3",
                 "TopographicPlace:T1",
-                "StopPlace:C3", "StopPlace:S1", "StopPlace:S2", "StopPlace:S3", "StopPlace:S7",
+                "StopPlace:C3", "StopPlace:S1", "StopPlace:S2", "StopPlace:S3", "StopPlace:S7", "StopPlace:S8",
                 "Parking:P1", "Parking:P3", "Parking:P4", "Parking:P5", "Parking:P7",
                 "FareZone:F1"));
     }
