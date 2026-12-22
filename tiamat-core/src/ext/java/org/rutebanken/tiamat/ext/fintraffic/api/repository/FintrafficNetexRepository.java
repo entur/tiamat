@@ -121,10 +121,8 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
      * so the query does not check the search key of an ancestor that it adds only for that reason.
      */
     private static String parkingsSelect(List<String> filters) {
-        // The filters name search_key without a prefix. In the EXISTS, k and s both have the column,
-        // so the prefix s. points each filter at the parent stop place row.
-        String filterClause = filters.isEmpty() ? ""
-                : " AND " + String.join(" AND ", filters).replace("search_key", "s.search_key");
+        // The filters name search_key without a prefix, so inside the EXISTS they read the parent stop place row s.
+        String filterClause = filters.isEmpty() ? "" : " AND " + String.join(" AND ", filters);
         return """
             WITH RECURSIVE parkings AS (
                 SELECT k.id, k.parent_refs
