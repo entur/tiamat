@@ -24,9 +24,9 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
 
     /**
      * Streams all stop place entities matching the given search key from the Read API cache table.
-     * Returns a lazy {@link Stream} backed by an open JDBC {@link java.sql.ResultSet} — the stream must be
-     * consumed before the transaction commits. The caller must own the transaction. Closing the
-     * transaction here would close the ResultSet before the stream is consumed.
+     * Returns a lazy {@link Stream} backed by an open JDBC {@link java.sql.ResultSet}. The caller must
+     * consume the stream before the transaction commits. The caller must own the transaction. Closing the
+     * transaction here would close the ResultSet before the caller consumes the stream.
      *
      * @param searchKey the filters of the request
      * @param entityTypes the requested entity types. An empty set selects every entity type.
@@ -113,9 +113,9 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
      *   <li>every TopographicPlace and every FareZone, because the filters never remove reference data.</li>
      * </ul>
      * The select returns no ScheduledStopPoint and no PassengerStopAssignment.
-     * A parking without a live parent stop place is never returned.
-     * The filters apply to the parking row only. A stop place is in the result because a returned parking needs it,
-     * so its own search key is not checked.
+     * The query never returns a parking without a live parent stop place.
+     * The filters apply to the parking row only. The query adds a stop place because a returned parking needs it,
+     * so the query does not check the search key of that stop place.
      */
     private static String parkingsSelect(List<String> filters) {
         String filterClause = filters.isEmpty() ? "" : " AND " + String.join(" AND ", filters);
