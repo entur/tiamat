@@ -23,7 +23,7 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
     }
 
     /**
-     * Streams all stop place entities matching the given search key from the Read API cache table.
+     * Streams the entities that match the given search key from the Read API cache table.
      * Returns a lazy {@link Stream} backed by an open JDBC {@link java.sql.ResultSet}. The caller must
      * consume the stream before the transaction commits. The caller must own the transaction. Closing the
      * transaction here would close the ResultSet before the caller consumes the stream.
@@ -33,10 +33,15 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Stream<ReadApiEntityOutRecord> streamStopPlaces(ReadApiSearchKey searchKey, Set<ReadApiEntityType> entityTypes) {
-        boolean parkingsOnly = entityTypes != null && entityTypes.contains(ReadApiEntityType.Parking);
+        boolean entitiesUnderStopPlace = entityTypes != null && !entityTypes.isEmpty();
 
         List<Object> params = new ArrayList<>();
         List<String> filters = new ArrayList<>();
+
+        if (entitiesUnderStopPlace) {
+            // The first ? of childEntitiesSelect, so it goes before the filter parameters.
+            params.add(entityTypes.stream().map(ReadApiEntityType::name).toArray(String[]::new));
+        }
 
         if (searchKey instanceof FintrafficReadApiSearchKey(String[] transportModes, String[] areaCodes, String[] municipalityCodes)) {
             if (transportModes != null && transportModes.length > 0) {
@@ -55,9 +60,9 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
             }
         }
 
-        // Two selects exist because they match rows in different ways. The parkings select follows
-        // parent_refs to the stop places that a parking needs. The other select matches each row by its own search key.
-        StringBuilder sql = new StringBuilder(parkingsOnly ? parkingsSelect(filters) : allEntitiesSelect(filters));
+        // Two selects exist because they match rows in different ways. The child entities select follows
+        // parent_refs to the stop places that a requested entity needs. The other select matches each row by its own search key.
+        StringBuilder sql = new StringBuilder(entitiesUnderStopPlace ? childEntitiesSelect(filters) : allEntitiesSelect(filters));
 
         sql.append("""
         ORDER BY
@@ -108,26 +113,28 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
     }
 
     /**
-     * Builds the select of a request for parkings. The select returns these rows, all CURRENT or STALE:
+     * Builds the select of a request for entity types whose {@code parent_refs} reference stop places.
+     * Parking is the current example. The select returns these rows, all CURRENT or STALE:
      * <ul>
-     *   <li>the parkings that match the filters and whose {@code parent_refs} holds a live StopPlace,</li>
-     *   <li>the stop places that those parkings reference, and every ancestor of those stop places,</li>
+     *   <li>the entities of the requested types that match the filters and whose {@code parent_refs} holds a live StopPlace,</li>
+     *   <li>the stop places that those entities reference, and every ancestor of those stop places,</li>
      *   <li>every TopographicPlace and every FareZone, because the filters never remove reference data.</li>
      * </ul>
      * The select returns no ScheduledStopPoint and no PassengerStopAssignment.
-     * The query never returns a parking without a live parent stop place.
+     * The query never returns an entity without a live parent stop place.
      * The filters apply to the row of the parent stop place that the query reads in the {@code EXISTS},
-     * and not to the parking row. The query adds a stop place because a returned parking needs it,
+     * and not to the entity row. The query adds a stop place because a returned entity needs it,
      * so the query does not check the search key of an ancestor that it adds only for that reason.
+     * The first bind parameter of the select is the array of the requested type names. The filter parameters follow it.
      */
-    private static String parkingsSelect(List<String> filters) {
+    private static String childEntitiesSelect(List<String> filters) {
         // The filters name search_key without a prefix, so inside the EXISTS they read the parent stop place row s.
         String filterClause = filters.isEmpty() ? "" : " AND " + String.join(" AND ", filters);
         return """
-            WITH RECURSIVE parkings AS (
+            WITH RECURSIVE entities AS (
                 SELECT k.id, k.parent_refs
                 FROM ext_fintraffic_netex_entity k
-                WHERE k.status IN ('STALE', 'CURRENT') AND k.type = 'Parking'
+                WHERE k.status IN ('STALE', 'CURRENT') AND k.type = ANY (?::text[])
                   AND EXISTS (
                       SELECT 1 FROM ext_fintraffic_netex_entity s
                       WHERE s.id = ANY (k.parent_refs) AND s.type = 'StopPlace' AND s.status IN ('STALE', 'CURRENT')
@@ -135,7 +142,7 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
 
                   )
             ), stop_places(id) AS (
-                SELECT unnest(parent_refs) FROM parkings
+                SELECT unnest(parent_refs) FROM entities
                 UNION
                 SELECT unnest(e.parent_refs)
                 FROM ext_fintraffic_netex_entity e
@@ -146,7 +153,7 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
             FROM ext_fintraffic_netex_entity
             WHERE status IN ('STALE', 'CURRENT') AND (
                 type IN ('TopographicPlace', 'FareZone')
-                OR (type = 'Parking' AND id IN (SELECT id FROM parkings))
+                OR id IN (SELECT id FROM entities)
                 OR (type = 'StopPlace' AND id IN (SELECT id FROM stop_places))
             )
             """;
