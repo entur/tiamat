@@ -80,6 +80,7 @@ The path assumes the context path `/api`, which PETI sets.
 - `transportModes`: Transport mode filter. Values: `air`, `bus`, `coach`, `ferry`, `metro`, `rail`, `trolleyBus`, `tram`, `water`, `cableway`, `funicular`, `lift`, `other`
 - `areaCodes`: Three-letter code of a competent transport authority (e.g., `HSL`)
 - `municipalityCodes`: Municipality code of Statistics Finland, three or four digits (e.g., `091`)
+- `entityTypes`: Entity type selector. The only value is `Parking`, and the match is case-sensitive
 
 **Filter logic:**
 - A request without parameters returns every cached entity
@@ -93,7 +94,13 @@ The path assumes the context path `/api`, which PETI sets.
 - A Parking without a parent Stop Place never matches a filter
 - The filters do not remove the municipality TopographicPlace entities or the valid FareZone entities
 
-**Response:**
+**Parking request (`entityTypes=Parking`):**
+- The response holds the Parkings that match the other filters, the Stop Places that those Parkings reference, every ancestor of those Stop Places, and the municipality TopographicPlace and valid FareZone entities
+- The response holds no ScheduledStopPoint and no PassengerStopAssignment
+- A Parking is in the response only when its `parent_refs` holds a Stop Place with status `CURRENT` or `STALE`. A Parking without a parent Stop Place, or with a deleted parent Stop Place, is not returned
+- The other parameters apply to the Parking through the search key of its parent Stop Place, and every parameter must match
+- A Stop Place that a returned Parking needs is in the response without a check of its own search key
+- A request without `entityTypes` is unchanged
 - Content-Type: `application/xml`
 - Returns a NeTEx Nordic `PublicationDelivery` with the Stop Places that match the filters, their related entities, and the municipality TopographicPlace and valid FareZone entities
 
@@ -104,6 +111,8 @@ The path assumes the context path `/api`, which PETI sets.
 **Example:**
 ```bash
 curl "http://localhost:1888/api/fintraffic/v1/stops?transportModes=bus&transportModes=rail&areaCodes=HSL"
+curl "http://localhost:1888/api/fintraffic/v1/stops?entityTypes=Parking"
+curl "http://localhost:1888/api/fintraffic/v1/stops?entityTypes=Parking&municipalityCodes=091"
 ```
 
 The annotations on `FintrafficApiController` hold the OpenAPI description of this endpoint. A host application can publish them as an OpenAPI document.
@@ -113,6 +122,7 @@ The annotations on `FintrafficApiController` hold the OpenAPI description of thi
 - `transportModes`: Each value must be a valid transport mode string
 - `areaCodes`: Each value must be exactly 3 uppercase letters (A-Z, including Å, Ä, Ö)
 - `municipalityCodes`: Each value must be 3 or 4 digits
+- `entityTypes`: Each value must be `Parking`. The match is case-sensitive, and an empty value is not valid
 
 ## Configuration
 

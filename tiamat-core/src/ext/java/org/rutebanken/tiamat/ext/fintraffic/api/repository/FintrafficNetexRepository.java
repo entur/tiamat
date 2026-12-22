@@ -2,6 +2,7 @@ package org.rutebanken.tiamat.ext.fintraffic.api.repository;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiEntityOutRecord;
+import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiEntityType;
 import org.rutebanken.tiamat.ext.fintraffic.api.model.FintrafficReadApiSearchKey;
 import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiSearchKey;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public class FintrafficNetexRepository extends AbstractNetexRepository {
@@ -25,41 +27,53 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
      * Returns a lazy {@link Stream} backed by an open JDBC {@link java.sql.ResultSet} — the stream must be
      * consumed before the transaction commits. The caller must own the transaction. Closing the
      * transaction here would close the ResultSet before the stream is consumed.
+     *
+     * @param searchKey the filters of the request
+     * @param entityTypes the requested entity types. An empty set selects every entity type.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Stream<ReadApiEntityOutRecord> streamStopPlaces(ReadApiSearchKey searchKey) {
-        StringBuilder sql = new StringBuilder("""
-            SELECT type, xml
-            FROM ext_fintraffic_netex_entity
-            WHERE status IN ('STALE', 'CURRENT') AND type IN (
-                'ScheduledStopPoint',
-                'PassengerStopAssignment',
-                'TopographicPlace',
-                'FareZone',
-                'StopPlace',
-                'Parking'
-            )
-         """);
+    public Stream<ReadApiEntityOutRecord> streamStopPlaces(ReadApiSearchKey searchKey, Set<ReadApiEntityType> entityTypes) {
+        boolean parkingsOnly = entityTypes != null && entityTypes.contains(ReadApiEntityType.Parking);
+        // The parkings query reads the table under the alias k, so its filters carry a column prefix.
+        String column = parkingsOnly ? "k.search_key" : "search_key";
 
         List<Object> params = new ArrayList<>();
+        List<String> filters = new ArrayList<>();
 
         if (searchKey instanceof FintrafficReadApiSearchKey(String[] transportModes, String[] areaCodes, String[] municipalityCodes)) {
-            List<String> filters = new ArrayList<>();
-
             if (transportModes != null && transportModes.length > 0) {
-                filters.add("search_key->'transportModes' ??| ?::text[]");
+                filters.add(column + "->'transportModes' ??| ?::text[]");
                 params.add(transportModes);
             }
 
             if (areaCodes != null && areaCodes.length > 0) {
-                filters.add("search_key->'areaCodes' ??| ?::text[]");
+                filters.add(column + "->'areaCodes' ??| ?::text[]");
                 params.add(areaCodes);
             }
 
             if (municipalityCodes != null && municipalityCodes.length > 0) {
-                filters.add("search_key->'municipalityCodes' ??| ?::text[]");
+                filters.add(column + "->'municipalityCodes' ??| ?::text[]");
                 params.add(municipalityCodes);
             }
+        }
+
+        StringBuilder sql = new StringBuilder();
+
+        if (parkingsOnly) {
+            sql.append(parkingsSelect(filters));
+        } else {
+            sql.append("""
+                SELECT type, xml
+                FROM ext_fintraffic_netex_entity
+                WHERE status IN ('STALE', 'CURRENT') AND type IN (
+                    'ScheduledStopPoint',
+                    'PassengerStopAssignment',
+                    'TopographicPlace',
+                    'FareZone',
+                    'StopPlace',
+                    'Parking'
+                )
+             """);
 
             if (!filters.isEmpty()) {
                 // TopographicPlace and FareZone are always included regardless of search filters
@@ -89,5 +103,48 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
                 (rs, rn) -> new ReadApiEntityOutRecord(rs.getString("type"), rs.getString("xml")),
                 params.toArray()
         );
+    }
+
+    /**
+     * Builds the select of a request for parkings. The select returns these rows, all CURRENT or STALE:
+     * <ul>
+     *   <li>the parkings that match the filters and whose {@code parent_refs} holds a live StopPlace,</li>
+     *   <li>the stop places that those parkings reference, and every ancestor of those stop places,</li>
+     *   <li>every TopographicPlace and every FareZone, because the filters never remove reference data.</li>
+     * </ul>
+     * The select returns no ScheduledStopPoint and no PassengerStopAssignment.
+     * A parking without a live parent stop place is never returned.
+     * The filters apply to the parking row only. A stop place is in the result because a returned parking needs it,
+     * so its own search key is not checked.
+     */
+    private static String parkingsSelect(List<String> filters) {
+        String filterClause = filters.isEmpty() ? "" : " AND " + String.join(" AND ", filters);
+        return """
+            WITH RECURSIVE parkings AS (
+                SELECT k.id, k.parent_refs
+                FROM ext_fintraffic_netex_entity k
+                WHERE k.status IN ('STALE', 'CURRENT') AND k.type = 'Parking'
+            """ + filterClause + """
+
+                  AND EXISTS (
+                      SELECT 1 FROM ext_fintraffic_netex_entity s
+                      WHERE s.id = ANY (k.parent_refs) AND s.type = 'StopPlace' AND s.status IN ('STALE', 'CURRENT')
+                  )
+            ), stop_places(id) AS (
+                SELECT unnest(parent_refs) FROM parkings
+                UNION
+                SELECT unnest(e.parent_refs)
+                FROM ext_fintraffic_netex_entity e
+                JOIN stop_places sp ON e.id = sp.id
+                WHERE e.type = 'StopPlace' AND e.status IN ('STALE', 'CURRENT')
+            )
+            SELECT type, xml
+            FROM ext_fintraffic_netex_entity
+            WHERE status IN ('STALE', 'CURRENT') AND (
+                type IN ('TopographicPlace', 'FareZone')
+                OR (type = 'Parking' AND id IN (SELECT id FROM parkings))
+                OR (type = 'StopPlace' AND id IN (SELECT id FROM stop_places))
+            )
+            """;
     }
 }
