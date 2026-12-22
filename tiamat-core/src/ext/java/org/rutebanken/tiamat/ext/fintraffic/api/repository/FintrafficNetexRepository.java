@@ -34,55 +34,30 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
     @Transactional(propagation = Propagation.MANDATORY)
     public Stream<ReadApiEntityOutRecord> streamStopPlaces(ReadApiSearchKey searchKey, Set<ReadApiEntityType> entityTypes) {
         boolean parkingsOnly = entityTypes != null && entityTypes.contains(ReadApiEntityType.Parking);
-        // The parkings query reads the table under the alias k, so its filters carry a column prefix.
-        String column = parkingsOnly ? "k.search_key" : "search_key";
 
         List<Object> params = new ArrayList<>();
         List<String> filters = new ArrayList<>();
 
         if (searchKey instanceof FintrafficReadApiSearchKey(String[] transportModes, String[] areaCodes, String[] municipalityCodes)) {
             if (transportModes != null && transportModes.length > 0) {
-                filters.add(column + "->'transportModes' ??| ?::text[]");
+                filters.add("search_key->'transportModes' ??| ?::text[]");
                 params.add(transportModes);
             }
 
             if (areaCodes != null && areaCodes.length > 0) {
-                filters.add(column + "->'areaCodes' ??| ?::text[]");
+                filters.add("search_key->'areaCodes' ??| ?::text[]");
                 params.add(areaCodes);
             }
 
             if (municipalityCodes != null && municipalityCodes.length > 0) {
-                filters.add(column + "->'municipalityCodes' ??| ?::text[]");
+                filters.add("search_key->'municipalityCodes' ??| ?::text[]");
                 params.add(municipalityCodes);
             }
         }
 
-        StringBuilder sql = new StringBuilder();
-
-        if (parkingsOnly) {
-            sql.append(parkingsSelect(filters));
-        } else {
-            sql.append("""
-                SELECT type, xml
-                FROM ext_fintraffic_netex_entity
-                WHERE status IN ('STALE', 'CURRENT') AND type IN (
-                    'ScheduledStopPoint',
-                    'PassengerStopAssignment',
-                    'TopographicPlace',
-                    'FareZone',
-                    'StopPlace',
-                    'Parking'
-                )
-             """);
-
-            if (!filters.isEmpty()) {
-                // TopographicPlace and FareZone are always included regardless of search filters
-                // because they provide reference data needed for all stop place data
-                sql.append(" AND (type IN ('TopographicPlace', 'FareZone') OR (");
-                sql.append(String.join(" AND ", filters));
-                sql.append("))");
-            }
-        }
+        // Two selects exist because they match rows in different ways. The parkings select follows
+        // parent_refs to the stop places that a parking needs. The other select matches each row by its own search key.
+        StringBuilder sql = new StringBuilder(parkingsOnly ? parkingsSelect(filters) : allEntitiesSelect(filters));
 
         sql.append("""
         ORDER BY
@@ -106,6 +81,33 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
     }
 
     /**
+     * Builds the select that returns every live entity type, and keeps a row when its own search key matches the filters.
+     */
+    private static String allEntitiesSelect(List<String> filters) {
+        String select = """
+            SELECT type, xml
+            FROM ext_fintraffic_netex_entity
+            WHERE status IN ('STALE', 'CURRENT') AND type IN (
+                'ScheduledStopPoint',
+                'PassengerStopAssignment',
+                'TopographicPlace',
+                'FareZone',
+                'StopPlace',
+                'Parking'
+            )
+         """;
+
+        if (filters.isEmpty()) {
+            return select;
+        }
+
+        // TopographicPlace and FareZone are always included regardless of search filters
+        // because they provide reference data needed for all stop place data
+        return select + " AND (type IN ('TopographicPlace', 'FareZone') OR ("
+                + String.join(" AND ", filters) + "))";
+    }
+
+    /**
      * Builds the select of a request for parkings. The select returns these rows, all CURRENT or STALE:
      * <ul>
      *   <li>the parkings that match the filters and whose {@code parent_refs} holds a live StopPlace,</li>
@@ -118,6 +120,7 @@ public class FintrafficNetexRepository extends AbstractNetexRepository {
      * so the query does not check the search key of that stop place.
      */
     private static String parkingsSelect(List<String> filters) {
+        // The filters apply to the parking row k, because the first select of the CTE reads only k.
         String filterClause = filters.isEmpty() ? "" : " AND " + String.join(" AND ", filters);
         return """
             WITH RECURSIVE parkings AS (
