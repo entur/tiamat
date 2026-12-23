@@ -29,6 +29,12 @@ jobs:
           sudo timedatectl set-timezone "Europe/Oslo"
           mvn --batch-mode verify
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tiamat-jar
+          path: tiamat-app/target/tiamat.jar
+          retention-days: 1
+
       - name: Sonar Scan
         if: github.repository_owner == 'entur' && github.ref == 'refs/heads/master'
         env:
@@ -46,11 +52,30 @@ jobs:
               -Dsonar.host.url=https://sonarcloud.io \
               -Dsonar.login=${SONAR_TOKEN}
 
+  docker-smoke:
+    needs: [ verify ]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tiamat-jar
+          path: tiamat-app/target
+      - run: docker build -t tiamat:smoke tiamat-app
+      # Nothing else in CI runs the image. Reaching Spring's startup line proves the JRE loaded the
+      # application bytecode. It then fails on the database, which only exists in the cluster.
+      - run: |
+          timeout 120 docker run --rm tiamat:smoke 2>&1 | tee smoke.log || true
+          grep -q "using Java" smoke.log
+
   image:
     # only build and push the image when it's a commit to master in Entur's repository
     if: github.repository_owner == 'entur' && github.event_name == 'push'
     runs-on: ubuntu-24.04
-    needs: [ verify ]
+    needs: [ verify, docker-smoke ]
     permissions:
       contents: write   # git tag (Harness chart checkout, until GitHub CD cutover)
       id-token: write   # GCP workload identity for the temporary GAR mirror
@@ -61,13 +86,11 @@ jobs:
       GAR_MIRROR_REPO: eu.gcr.io/entur-system-1287/tiamat
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          java-version: 25.0.5+8.0.LTS
-          distribution: temurin
-          cache: maven
+          name: tiamat-jar
+          path: tiamat-app/target
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Set image tags
         run: |
@@ -77,17 +100,22 @@ jobs:
           # at the git tag matching the artifact tag. Delete at GitHub CD cutover.
           echo "MIRROR_TAG=master.$(date +%Y%m%d)-SHA${GITHUB_SHA:0:7}" >> $GITHUB_ENV
 
-      - name: Build multi-arch image with Jib, push to Docker Hub
+      # Fixed timestamps keep unchanged layers identical between builds, so the dependency layer
+      # is not uploaded again on every push.
+      - name: Build multi-arch image, push to Docker Hub
+        env:
+          SOURCE_DATE_EPOCH: 0
         run: |
-          mvn --batch-mode -pl tiamat-app -am package -DskipTests com.google.cloud.tools:jib-maven-plugin:build \
-              -Djib.to.tags=latest,${{ env.IMAGE_TAG }} \
-              -Djib.container.labels=org.opencontainers.image.revision=${{ github.sha }},org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          echo "$CONTAINER_REGISTRY_PASSWORD" | docker login docker.io --username "$CONTAINER_REGISTRY_USER" --password-stdin
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            -t "$CONTAINER_REPO:latest" -t "$CONTAINER_REPO:$IMAGE_TAG" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --output type=image,rewrite-timestamp=true,push=true tiamat-app
 
       - name: Build image tar for security scan (single-arch)
         run: |
-          mvn --batch-mode -pl tiamat-app -am package -DskipTests com.google.cloud.tools:jib-maven-plugin:buildTar \
-              -Djib.from.platforms=linux/amd64
-          mv tiamat-app/target/jib-image.tar tiamat.tar
+          docker buildx build --platform linux/amd64 --output type=docker,dest=tiamat.tar tiamat-app
 
       - name: Upload image tar for security scan
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -75,57 +75,6 @@
                     </execution>
                 </executions>
             </plugin>
-            <plugin>
-                <groupId>com.google.cloud.tools</groupId>
-                <artifactId>jib-maven-plugin</artifactId>
-                <version>3.5.2</version>
-                <dependencies>
-                    <!-- Include jib-spring-boot-extension-maven to prevent spring-boot-devtools from being packaged.-->
-                    <dependency>
-                        <groupId>com.google.cloud.tools</groupId>
-                        <artifactId>jib-spring-boot-extension-maven</artifactId>
-                        <version>0.1.0</version>
-                    </dependency>
-                </dependencies>
-                <configuration>
-                    <skip>false</skip>
-                    <from>
-                        <!-- JRE on glibc (Debian), like the noble image it replaces. Liberica, because Temurin had
-                             no Docker image fixed for the eMudhra CA compromise yet. -->
-                        <image>bellsoft/liberica-openjre-debian:25.0.5.0.3-5</image>
-                        <platforms>
-                            <platform>
-                                <architecture>amd64</architecture>
-                                <os>linux</os>
-                            </platform>
-                            <platform>
-                                <architecture>arm64</architecture>
-                                <os>linux</os>
-                            </platform>
-                        </platforms>
-                    </from>
-                    <to>
-                        <image>${env.CONTAINER_REPO}</image>
-                        <auth>
-                            <username>${env.CONTAINER_REGISTRY_USER}</username>
-                            <password>${env.CONTAINER_REGISTRY_PASSWORD}</password>
-                        </auth>
-                    </to>
-                    <container>
-                        <user>2000:2000</user>
-                        <workingDirectory>/deployments</workingDirectory>
-                        <!-- Same as EXPOSE, doesn't actually publish the ports but acts as documentation -->
-                        <ports>
-                            <port>8777</port>
-                        </ports>
-                    </container>
-                    <pluginExtensions>
-                        <pluginExtension>
-                            <implementation>com.google.cloud.tools.jib.maven.extension.springboot.JibSpringBootExtension</implementation>
-                        </pluginExtension>
-                    </pluginExtensions>
-                </configuration>
-            </plugin>
         </plugins>
     </build>
 
