@@ -237,10 +237,6 @@ mvn test
 mvn -pl tiamat-app -am package
 docker build -f tiamat-app/Dockerfile -t tiamat tiamat-app
 ```
-Or use Jib for containerization without Docker daemon:
-```bash
-mvn jib:build
-```
 
 ## Database Management
 
@@ -361,8 +357,7 @@ spring.profiles.active=local,local-blobstore,local-changelog
 - **Build Badge**: Shows on README
 
 ### Deployment
-- **Docker Image**: Built with Jib plugin
-- **Container Registry**: Configured via env vars
+- **Docker Image**: `tiamat-app/Dockerfile`, distroless Java 25, pushed to Docker Hub by CI
 - **Kubernetes**: Helm charts in `helm/`
 - **Terraform**: Infrastructure in `terraform/`
 
