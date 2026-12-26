@@ -101,10 +101,16 @@ public class SiteElementMapper {
 
             AccessibilityLimitation limitationFromInput = accessibilityLimitationMapper.map((Map<String, LimitationStatusEnumeration>) accessibilityAssessmentInput.get("limitations"));
 
+            // Optional in the input: keep the stored value when a client does not send it
+            if (limitationFromInput.getTactileGuidanceAvailable() == null) {
+                limitationFromInput.setTactileGuidanceAvailable(limitation.getTactileGuidanceAvailable());
+            }
+
             //Only flag as updated if limitations are updated
             if (limitationFromInput.getWheelchairAccess() != limitation.getWheelchairAccess() |
                     limitationFromInput.getAudibleSignalsAvailable() != limitation.getAudibleSignalsAvailable() |
                     limitationFromInput.getVisualSignsAvailable() != limitation.getVisualSignsAvailable() |
+                    limitationFromInput.getTactileGuidanceAvailable() != limitation.getTactileGuidanceAvailable() |
                     limitationFromInput.getStepFreeAccess() != limitation.getStepFreeAccess() |
                     limitationFromInput.getLiftFreeAccess() != limitation.getLiftFreeAccess() |
                     limitationFromInput.getEscalatorFreeAccess() != limitation.getEscalatorFreeAccess()) {
@@ -112,6 +118,7 @@ public class SiteElementMapper {
                 limitation.setWheelchairAccess(limitationFromInput.getWheelchairAccess());
                 limitation.setAudibleSignalsAvailable(limitationFromInput.getAudibleSignalsAvailable());
                 limitation.setVisualSignsAvailable(limitationFromInput.getVisualSignsAvailable());
+                limitation.setTactileGuidanceAvailable(limitationFromInput.getTactileGuidanceAvailable());
                 limitation.setStepFreeAccess(limitationFromInput.getStepFreeAccess());
                 limitation.setLiftFreeAccess(limitationFromInput.getLiftFreeAccess());
                 limitation.setEscalatorFreeAccess(limitationFromInput.getEscalatorFreeAccess());

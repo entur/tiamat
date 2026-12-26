@@ -144,6 +144,7 @@ import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.altern
 import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.alternativeNameObjectType;
 import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.boardingPositionsInputObjectType;
 import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.boardingPositionsObjectType;
+import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.coveredEnumType;
 import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.createParkingInputObjectType;
 import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.createParkingObjectType;
 import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.embeddableMultiLingualStringInputObjectType;
@@ -1537,6 +1538,21 @@ public class StopPlaceRegisterGraphQLSchema {
                     .field(newFieldDefinition()
                             .name(LIGHTING)
                             .type(lightingEnumType))
+                    .field(newFieldDefinition()
+                            .name(COVERED)
+                            .type(coveredEnumType))
+                    .field(newFieldDefinition()
+                            .name(PLATFORM_HEIGHT)
+                            .type(GraphQLBigDecimal)
+                            .description("Metres, relative to the ground (bus) or to the rail track"))
+                    .field(newFieldDefinition()
+                            .name(LENGTH)
+                            .type(GraphQLBigDecimal)
+                            .description("Metres"))
+                    .field(newFieldDefinition()
+                            .name(WIDTH)
+                            .type(GraphQLBigDecimal)
+                            .description("Metres"))
                     .build();
     }
 
@@ -1685,6 +1701,21 @@ public class StopPlaceRegisterGraphQLSchema {
                 .field(newInputObjectField()
                     .name(LIGHTING)
                     .type(lightingEnumType))
+                .field(newInputObjectField()
+                        .name(COVERED)
+                        .type(coveredEnumType))
+                .field(newInputObjectField()
+                        .name(PLATFORM_HEIGHT)
+                        .type(GraphQLBigDecimal)
+                        .description("Metres, relative to the ground (bus) or to the rail track"))
+                .field(newInputObjectField()
+                        .name(LENGTH)
+                        .type(GraphQLBigDecimal)
+                        .description("Metres"))
+                .field(newInputObjectField()
+                        .name(WIDTH)
+                        .type(GraphQLBigDecimal)
+                        .description("Metres"))
                 .build();
     }
 

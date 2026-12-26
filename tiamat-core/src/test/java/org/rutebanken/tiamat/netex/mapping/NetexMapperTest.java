@@ -54,6 +54,7 @@ import org.rutebanken.tiamat.model.ValidBetween;
 import org.rutebanken.tiamat.model.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -292,6 +293,11 @@ public class NetexMapperTest extends TiamatIntegrationTest {
         netexQuay.setCompassBearing(312f);
         netexQuay.setPublicCode(new org.entur.netex2.model.PublicCodeStructure().withValue("B"));
         netexQuay.setLighting(org.entur.netex2.model.LightingEnumeration.UNLIT);
+        netexQuay.setCovered(org.entur.netex2.model.CoveredEnumeration.OUTDOORS);
+        netexQuay.setPlatformHeight(new BigDecimal("0.18"));
+        netexQuay.setLength(new BigDecimal("24.50"));
+        netexQuay.setWidth(new BigDecimal("2.75"));
+        netexQuay.setAccessibilityAssessment(createNetexAccessibilityAssessment());
 
         org.rutebanken.tiamat.model.Quay tiamatQuay = netexMapper.mapToTiamatModel(netexQuay);
 
@@ -299,6 +305,13 @@ public class NetexMapperTest extends TiamatIntegrationTest {
         assertThat(tiamatQuay.getCompassBearing()).isEqualTo(312f);
         assertThat(tiamatQuay.getPublicCode()).isEqualTo("B");
         assertThat(tiamatQuay.getLighting()).isEqualTo(LightingEnumeration.UNLIT);
+        assertThat(tiamatQuay.getCovered()).isEqualTo(CoveredEnumeration.OUTDOORS);
+        assertThat(tiamatQuay.getPlatformHeight()).isEqualByComparingTo("0.18");
+        assertThat(tiamatQuay.getLength()).isEqualByComparingTo("24.50");
+        assertThat(tiamatQuay.getWidth()).isEqualByComparingTo("2.75");
+        AccessibilityLimitation limitation = tiamatQuay.getAccessibilityAssessment().getLimitations().getFirst();
+        assertThat(limitation.getVisualSignsAvailable()).isEqualTo(LimitationStatusEnumeration.TRUE);
+        assertThat(limitation.getTactileGuidanceAvailable()).isEqualTo(LimitationStatusEnumeration.TRUE);
     }
 
     @Test
@@ -1125,6 +1138,11 @@ public class NetexMapperTest extends TiamatIntegrationTest {
         tiamatQuay.setNetexId(netexId);
         tiamatQuay.setCompassBearing(123f);
         tiamatQuay.setLighting(LightingEnumeration.WELL_LIT);
+        tiamatQuay.setCovered(CoveredEnumeration.COVERED);
+        tiamatQuay.setPlatformHeight(new BigDecimal("0.18"));
+        tiamatQuay.setLength(new BigDecimal("24.50"));
+        tiamatQuay.setWidth(new BigDecimal("2.75"));
+        tiamatQuay.setAccessibilityAssessment(createAccessibilityAssessment());
         tiamatQuay.setPublicCode("A");
 
         stopPlace.getQuays().add(tiamatQuay);
@@ -1141,6 +1159,14 @@ public class NetexMapperTest extends TiamatIntegrationTest {
         assertThat(actualQuay.getId()).isEqualTo(netexId);
         assertThat(actualQuay.getCompassBearing()).isEqualTo(123f);
         assertThat(actualQuay.getLighting()).isEqualTo(org.entur.netex2.model.LightingEnumeration.WELL_LIT);
+        assertThat(actualQuay.getCovered()).isEqualTo(org.entur.netex2.model.CoveredEnumeration.COVERED);
+        assertThat(actualQuay.getPlatformHeight()).isEqualByComparingTo("0.18");
+        assertThat(actualQuay.getLength()).isEqualByComparingTo("24.50");
+        assertThat(actualQuay.getWidth()).isEqualByComparingTo("2.75");
+        org.entur.netex2.model.AccessibilityLimitation actualLimitation =
+                actualQuay.getAccessibilityAssessment().getLimitations().getAccessibilityLimitation();
+        assertThat(actualLimitation.getVisualSignsAvailable()).isEqualTo(org.entur.netex2.model.LimitationStatusEnumeration.TRUE);
+        assertThat(actualLimitation.getTactileGuidanceAvailable()).isEqualTo(org.entur.netex2.model.LimitationStatusEnumeration.TRUE);
         assertThat(actualQuay.getPublicCode().getValue()).isEqualTo("A");
     }
 
@@ -1298,6 +1324,7 @@ public class NetexMapperTest extends TiamatIntegrationTest {
         accessibilityLimitation.setEscalatorFreeAccess(org.entur.netex2.model.LimitationStatusEnumeration.TRUE);
         accessibilityLimitation.setAudibleSignalsAvailable(org.entur.netex2.model.LimitationStatusEnumeration.TRUE);
         accessibilityLimitation.setVisualSignsAvailable(org.entur.netex2.model.LimitationStatusEnumeration.TRUE);
+        accessibilityLimitation.setTactileGuidanceAvailable(org.entur.netex2.model.LimitationStatusEnumeration.TRUE);
         accessibilityLimitation.setStepFreeAccess(org.entur.netex2.model.LimitationStatusEnumeration.TRUE);
         return accessibilityLimitation;
     }
@@ -1345,6 +1372,7 @@ public class NetexMapperTest extends TiamatIntegrationTest {
         accessibilityLimitation.setEscalatorFreeAccess(LimitationStatusEnumeration.TRUE);
         accessibilityLimitation.setAudibleSignalsAvailable(LimitationStatusEnumeration.TRUE);
         accessibilityLimitation.setVisualSignsAvailable(LimitationStatusEnumeration.TRUE);
+        accessibilityLimitation.setTactileGuidanceAvailable(LimitationStatusEnumeration.TRUE);
         accessibilityLimitation.setStepFreeAccess(LimitationStatusEnumeration.TRUE);
 
         List<AccessibilityLimitation> limitations = new ArrayList<>();
