@@ -16,6 +16,7 @@
 package org.rutebanken.tiamat.rest.graphql.mappers;
 
 import com.google.api.client.util.Preconditions;
+import org.rutebanken.tiamat.model.CoveredEnumeration;
 import org.rutebanken.tiamat.model.LightingEnumeration;
 import org.rutebanken.tiamat.model.PrivateCodeStructure;
 import org.rutebanken.tiamat.model.Quay;
@@ -37,13 +38,17 @@ import java.util.Set;
 
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.BOARDING_POSITIONS;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.COMPASS_BEARING;
+import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.COVERED;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.FACILITIES;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.ID;
+import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.LENGTH;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.LIGHTING;
+import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PLATFORM_HEIGHT;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PRIVATE_CODE;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PUBLIC_CODE;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.TYPE;
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.VALUE;
+import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.WIDTH;
 
 @Component
 public class QuayMapper {
@@ -112,6 +117,27 @@ public class QuayMapper {
         if (quayInputMap.get(LIGHTING) != null) {
             LightingEnumeration lighting = (LightingEnumeration) quayInputMap.get(LIGHTING);
             quay.setLighting(lighting);
+            isQuayUpdated = true;
+        }
+
+        // containsKey, so that a client can clear a value by sending null
+        if (quayInputMap.containsKey(COVERED)) {
+            quay.setCovered((CoveredEnumeration) quayInputMap.get(COVERED));
+            isQuayUpdated = true;
+        }
+
+        if (quayInputMap.containsKey(PLATFORM_HEIGHT)) {
+            quay.setPlatformHeight((BigDecimal) quayInputMap.get(PLATFORM_HEIGHT));
+            isQuayUpdated = true;
+        }
+
+        if (quayInputMap.containsKey(LENGTH)) {
+            quay.setLength((BigDecimal) quayInputMap.get(LENGTH));
+            isQuayUpdated = true;
+        }
+
+        if (quayInputMap.containsKey(WIDTH)) {
+            quay.setWidth((BigDecimal) quayInputMap.get(WIDTH));
             isQuayUpdated = true;
         }
 

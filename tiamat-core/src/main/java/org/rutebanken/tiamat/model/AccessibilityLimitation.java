@@ -36,6 +36,7 @@ public class AccessibilityLimitation
                 .add("liftFreeAccess", liftFreeAccess)
                 .add("audibleSignalsAvailable", audibleSignalsAvailable)
                 .add("visualSignsAvailable", visualSignsAvailable)
+                .add("tactileGuidanceAvailable", tactileGuidanceAvailable)
                 .toString();
     }
 

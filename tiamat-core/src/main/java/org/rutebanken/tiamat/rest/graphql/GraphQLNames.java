@@ -280,6 +280,7 @@ public class GraphQLNames {
     public static final String LIFT_FREE_ACCESS = "liftFreeAccess";
     public static final String AUDIBLE_SIGNALS_AVAILABLE = "audibleSignalsAvailable";
     public static final String VISUAL_SIGNS_AVAILABLE = "visualSignsAvailable";
+    public static final String TACTILE_GUIDANCE_AVAILABLE = "tactileGuidanceAvailable";
 
     public static final String PLACE_EQUIPMENTS = "placeEquipments";
     public static final String TICKETING_EQUIPMENT = "ticketingEquipment";
@@ -355,6 +356,9 @@ public class GraphQLNames {
     public static final String URL = "url";
     public static final String LIGHTING = "lighting";
     public static final String COVERED = "covered";
+    public static final String PLATFORM_HEIGHT = "platformHeight";
+    public static final String LENGTH = "length";
+    public static final String WIDTH = "width";
 
     // Postal address fields
     public static final String OUTPUT_TYPE_POSTAL_ADDRESS = "PostalAddress";

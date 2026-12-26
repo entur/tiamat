@@ -620,6 +620,9 @@ class ParkingUpdater implements DataFetcher {
         limitation.setWheelchairAccess(limitationFromInput.getWheelchairAccess());
         limitation.setAudibleSignalsAvailable(limitationFromInput.getAudibleSignalsAvailable());
         limitation.setVisualSignsAvailable(limitationFromInput.getVisualSignsAvailable());
+        if (limitationFromInput.getTactileGuidanceAvailable() != null) {
+            limitation.setTactileGuidanceAvailable(limitationFromInput.getTactileGuidanceAvailable());
+        }
         limitation.setStepFreeAccess(limitationFromInput.getStepFreeAccess());
         limitation.setLiftFreeAccess(limitationFromInput.getLiftFreeAccess());
         limitation.setEscalatorFreeAccess(limitationFromInput.getEscalatorFreeAccess());
