@@ -45,10 +45,9 @@ public class ParkingPermissionsFetcher implements DataFetcher<EntityPermissions>
             return new EntityPermissions.Builder().build();
         }
 
-        boolean parentEditable = authorizationService.canEditEntity(parentStopPlace);
         return new EntityPermissions.Builder()
-                .canEdit(parentEditable || authorizationService.canEditParking(parking, parentStopPlace))
-                .canDelete(parentEditable || authorizationService.canDeleteParking(parking, parentStopPlace))
+                .canEdit(authorizationService.canEditParking(parking, parentStopPlace))
+                .canDelete(authorizationService.canDeleteParking(parking, parentStopPlace))
                 .build();
     }
 }

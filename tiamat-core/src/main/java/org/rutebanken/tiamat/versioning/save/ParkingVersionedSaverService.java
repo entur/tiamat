@@ -122,8 +122,8 @@ public class ParkingVersionedSaverService {
 
     /**
      * A parking must refer to a stop place.
-     * And the user must be authorized by {@link AuthorizationService#verifyCanEditParking}.
-     * By default that means edit rights on this stop place.
+     * And the authorization service must approve the save through {@link AuthorizationService#verifyCanEditParking}.
+     * By default, the user needs permission to edit this stop place.
      * In NeTEx, a parking can refer to any site. But this implementation is for now limited to stop place.
      *
      * @param parking

@@ -89,6 +89,18 @@ class ParkingPermissionsFetcherTest {
     }
 
     @Test
+    void parkingHookDenialWinsOverEditableParent() {
+        when(authorizationService.canEditEntity(any(EntityStructure.class))).thenReturn(true);
+        when(authorizationService.canEditParking(parking, parent)).thenReturn(false);
+        when(authorizationService.canDeleteParking(parking, parent)).thenReturn(false);
+
+        EntityPermissions permissions = fetcher.get(environment);
+
+        assertThat(permissions.isCanEdit()).isFalse();
+        assertThat(permissions.isCanDelete()).isFalse();
+    }
+
+    @Test
     void parkingWithoutParentStopPlaceGetsNoPermissions() {
         doReturn(null).when(referenceResolver).resolve(any());
         when(authorizationService.canEditParking(any(), any())).thenReturn(true);

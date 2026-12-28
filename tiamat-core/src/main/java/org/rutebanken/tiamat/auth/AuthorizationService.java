@@ -157,7 +157,7 @@ public interface AuthorizationService {
 
     /**
      * Verifies that the current user may save a version of the given parking.
-     * The default requires edit rights on the parent stop place.
+     * By default, the user needs permission to edit the parent stop place.
      * An implementation can override it to authorize the parking itself.
      *
      * @param parking The parking to save.
@@ -170,7 +170,7 @@ public interface AuthorizationService {
 
     /**
      * Verifies that the current user may delete the given parking.
-     * The default requires edit rights on the parent stop place.
+     * By default, the user needs permission to edit the parent stop place.
      * An implementation can override it to authorize the parking itself.
      *
      * @param parking The parking to delete.
