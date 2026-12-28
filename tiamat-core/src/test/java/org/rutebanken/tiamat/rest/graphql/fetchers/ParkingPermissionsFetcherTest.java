@@ -57,11 +57,20 @@ class ParkingPermissionsFetcherTest {
     @Test
     void parkingRightsGiveEditAndDeleteWithoutParentRights() {
         when(authorizationService.canEditEntity(parking)).thenReturn(true);
-        when(authorizationService.canDeleteEntity(parking)).thenReturn(true);
 
         EntityPermissions permissions = fetcher.get(environment);
 
         assertThat(permissions.isCanEdit()).isTrue();
+        assertThat(permissions.isCanDelete()).isTrue();
+    }
+
+    @Test
+    void canDeleteFollowsCanEditAndIgnoresCanDeleteEntity() {
+        when(authorizationService.canEditEntity(parking)).thenReturn(true);
+        when(authorizationService.canDeleteEntity(parking)).thenReturn(false);
+
+        EntityPermissions permissions = fetcher.get(environment);
+
         assertThat(permissions.isCanDelete()).isTrue();
     }
 
@@ -74,13 +83,13 @@ class ParkingPermissionsFetcherTest {
     }
 
     @Test
-    void editAndDeleteAreAnsweredSeparately() {
-        when(authorizationService.canEditEntity(parking)).thenReturn(true);
-        when(authorizationService.canDeleteEntity(parking)).thenReturn(false);
+    void editDeniedGivesNoDeleteEvenWhenDeleteIsAllowed() {
+        when(authorizationService.canEditEntity(parking)).thenReturn(false);
+        when(authorizationService.canDeleteEntity(parking)).thenReturn(true);
 
         EntityPermissions permissions = fetcher.get(environment);
 
-        assertThat(permissions.isCanEdit()).isTrue();
+        assertThat(permissions.isCanEdit()).isFalse();
         assertThat(permissions.isCanDelete()).isFalse();
     }
 

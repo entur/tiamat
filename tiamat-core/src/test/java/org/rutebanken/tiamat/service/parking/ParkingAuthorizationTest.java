@@ -109,11 +109,6 @@ class ParkingAuthorizationTest {
                 .when(authorizationService).verifyCanEditEntities(argThat(ParkingAuthorizationTest::holdsStopPlace));
     }
 
-    private void denyDeleteOnParking() {
-        doThrow(new AccessDeniedException("no delete rights on the parking"))
-                .when(authorizationService).verifyCanDeleteEntities(argThat(ParkingAuthorizationTest::holdsParking));
-    }
-
     // Regression guard: a user with rights on the parking and on the parent behaves as before.
 
     @Test
@@ -182,43 +177,56 @@ class ParkingAuthorizationTest {
     }
 
     @Test
-    void parkingDeleteAllowedAndParentDenied_parkingIsDeleted() {
+    void parkingEditAllowedAndParentDenied_parkingIsDeleted() {
         denyEditOnParent();
         Parking existing = parking(1L);
         when(parkingRepository.findByNetexId(PARKING_ID)).thenReturn(List.of(existing));
 
         assertThat(deleter.deleteParking(PARKING_ID)).isTrue();
 
-        verify(authorizationService).verifyCanDeleteEntities(List.of(existing));
+        verify(authorizationService).verifyCanEditEntities(List.of(existing));
     }
 
     @Test
-    void parkingDeleteDenied_deleteIsRefused() {
-        denyDeleteOnParking();
+    void parkingEditDenied_deleteIsRefused() {
+        denyEditOnParking();
         when(parkingRepository.findByNetexId(PARKING_ID)).thenReturn(List.of(parking(1L)));
 
         assertThatThrownBy(() -> deleter.deleteParking(PARKING_ID))
                 .isInstanceOf(AccessDeniedException.class);
+        verify(parkingRepository, never()).deleteAll(any());
     }
 
     @Test
-    void delete_checksTheDeletePermissionAndNotTheEditPermission() {
+    void delete_checksTheEditPermissionAndNotTheDeletePermission() {
         when(parkingRepository.findByNetexId(PARKING_ID)).thenReturn(List.of(parking(1L)));
 
         deleter.deleteParking(PARKING_ID);
 
-        verify(authorizationService, never()).verifyCanEditEntities(any());
+        verify(authorizationService, never()).verifyCanDeleteEntities(any());
     }
 
     @Test
-    void delete_checksTheLatestVersionOnly() {
+    void delete_checksEveryVersion() {
         Parking first = parking(1L);
         Parking latest = parking(2L);
         when(parkingRepository.findByNetexId(PARKING_ID)).thenReturn(List.of(first, latest));
 
         deleter.deleteParking(PARKING_ID);
 
-        verify(authorizationService).verifyCanDeleteEntities(List.of(latest));
-        verify(authorizationService, never()).verifyCanDeleteEntities(List.of(first));
+        verify(authorizationService).verifyCanEditEntities(List.of(first, latest));
+    }
+
+    @Test
+    void delete_isRefusedWhenAnOlderVersionIsDenied() {
+        Parking first = parking(1L);
+        Parking latest = parking(2L);
+        when(parkingRepository.findByNetexId(PARKING_ID)).thenReturn(List.of(first, latest));
+        doThrow(new AccessDeniedException("no rights on an older version"))
+                .when(authorizationService).verifyCanEditEntities(argThat(entities -> entities.contains(first)));
+
+        assertThatThrownBy(() -> deleter.deleteParking(PARKING_ID))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(parkingRepository, never()).deleteAll(any());
     }
 }

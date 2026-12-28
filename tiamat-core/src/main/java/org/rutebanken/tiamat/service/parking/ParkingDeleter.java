@@ -101,8 +101,7 @@ public class ParkingDeleter {
             }
         }
 
-        Parking latest = Collections.max(parkings, Comparator.comparing(Parking::getVersion));
-        authorizationService.verifyCanDeleteEntities(List.of(latest));
+        authorizationService.verifyCanEditEntities(parkings);
 
         parkingRepository.deleteAll(parkings);
         notifyDeleted(parkings);
