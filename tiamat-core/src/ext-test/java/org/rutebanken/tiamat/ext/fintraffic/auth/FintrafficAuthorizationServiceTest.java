@@ -101,6 +101,15 @@ class FintrafficAuthorizationServiceTest {
             boolean municipalityEnabled,
             boolean multiModalStopPlaceSupportDisabled
     ) {
+        return getAuthorizationService(codespaceEnabled, municipalityEnabled, multiModalStopPlaceSupportDisabled, false);
+    }
+
+    private static FintrafficAuthorizationService getAuthorizationService(
+            boolean codespaceEnabled,
+            boolean municipalityEnabled,
+            boolean multiModalStopPlaceSupportDisabled,
+            boolean administrator
+    ) {
         TopographicPlaceRepository topographicPlaceRepositoryMock = mock(TopographicPlaceRepository.class);
         TrivoreAuthorizations trivoreAuthorizationsMock = mock(TrivoreAuthorizations.class);
 
@@ -122,6 +131,8 @@ class FintrafficAuthorizationServiceTest {
         when(trivoreAuthorizationsMock.hasAccess(matches("Quay"), matches("\\{all\\}"), eq(TrivorePermission.MANAGE), anyBoolean())).thenReturn(true);
         when(trivoreAuthorizationsMock.hasAccess(matches("StopPlace"), matches("RAIL"), eq(TrivorePermission.MANAGE), anyBoolean())).thenReturn(false);
         when(trivoreAuthorizationsMock.hasAccess(matches("GroupOfStopPlaces"), matches("\\{all\\}"), eq(TrivorePermission.MANAGE), anyBoolean())).thenReturn(true);
+        when(trivoreAuthorizationsMock.hasAccess(eq("{entities}"), eq("{all}"), eq(TrivorePermission.ADMINISTER))).thenReturn(administrator);
+        when(trivoreAuthorizationsMock.hasAccess(eq("{entities}"), eq("{all}"), eq(TrivorePermission.ADMINISTER), anyBoolean())).thenReturn(administrator);
 
         return new FintrafficAuthorizationService(
                 trivoreAuthorizationsMock,
@@ -306,13 +317,29 @@ class FintrafficAuthorizationServiceTest {
     }
 
     @Test
-    public void testCanEditEntityWithNullCentroidAndParentSiteRef() {
-        // The service denies a parking without centroid, even with a parentSiteRef, unless the user holds {entities} rights
-        Parking parkingWithoutGeometry = getParking("FSR:Parking:99", null);
-        parkingWithoutGeometry.setParentSiteRef(new SiteRefStructure("FSR:StopPlace:50"));
+    public void testCanEditChildStopPlaceWithNullCentroidAndParentSiteRef() {
+        // A child site with no centroid inherits the area check of its parent
+        StopPlace childWithoutGeometry = getStopPlace("FSR:StopPlace:99", VehicleModeEnumeration.BUS, null);
+        childWithoutGeometry.setParentSiteRef(new SiteRefStructure("FSR:StopPlace:50"));
 
         FintrafficAuthorizationService authorizationService = getAuthorizationService();
-        assertThat(authorizationService.canEditEntity(parkingWithoutGeometry), equalTo(false));
+        assertThat(authorizationService.canEditEntity(childWithoutGeometry), equalTo(true));
+    }
+
+    @Test
+    public void testAdministratorCanEditStopPlaceWithNullCentroidAndNoParent() {
+        StopPlace stopPlaceWithoutGeometry = getStopPlace("FSR:StopPlace:98", VehicleModeEnumeration.BUS, null);
+
+        FintrafficAuthorizationService authorizationService = getAuthorizationService(true, true, false, true);
+        assertThat(authorizationService.canEditEntity(stopPlaceWithoutGeometry), equalTo(true));
+    }
+
+    @Test
+    public void testNonAdministratorCannotEditStopPlaceWithNullCentroidAndNoParent() {
+        StopPlace stopPlaceWithoutGeometry = getStopPlace("FSR:StopPlace:98", VehicleModeEnumeration.BUS, null);
+
+        FintrafficAuthorizationService authorizationService = getAuthorizationService();
+        assertThat(authorizationService.canEditEntity(stopPlaceWithoutGeometry), equalTo(false));
     }
 
     @Test
