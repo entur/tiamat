@@ -47,7 +47,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -94,8 +93,8 @@ public class ParkingDeleter {
         for(Parking parking : parkings) {
             if(parking.getParentSiteRef() != null) {
                 DataManagedObjectStructure resolved = referenceResolver.resolve(parking.getParentSiteRef());
-                if(resolved instanceof StopPlace) {
-                    authorizationService.verifyCanEditEntities( Arrays.asList(resolved));
+                if(resolved instanceof StopPlace parentStopPlace) {
+                    authorizationService.verifyCanDeleteParking(parking, parentStopPlace);
                 } else {
                     throw new IllegalArgumentException("Parking does not have a parent site ref that points to a stop place. " + parking);
                 }

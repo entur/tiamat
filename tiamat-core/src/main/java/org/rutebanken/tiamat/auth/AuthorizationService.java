@@ -3,10 +3,13 @@ package org.rutebanken.tiamat.auth;
 import org.locationtech.jts.geom.Point;
 import org.rutebanken.tiamat.diff.generic.SubmodeEnumuration;
 import org.rutebanken.tiamat.model.EntityStructure;
+import org.rutebanken.tiamat.model.Parking;
+import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.model.StopTypeEnumeration;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -151,4 +154,54 @@ public interface AuthorizationService {
      * @return {@code true} if the user can use the write API, otherwise {@code false}.
      */
     boolean canUseWriteApi();
+
+    /**
+     * Verifies that the current user may save a version of the given parking.
+     * The default requires edit rights on the parent stop place.
+     * An implementation can override it to authorize the parking itself.
+     *
+     * @param parking The parking to save.
+     * @param parent  The stop place that the parking refers to.
+     * @throws AccessDeniedException if the user lacks the necessary permissions.
+     */
+    default void verifyCanEditParking(Parking parking, StopPlace parent) {
+        verifyCanEditEntities(List.of(parent));
+    }
+
+    /**
+     * Verifies that the current user may delete the given parking.
+     * The default requires edit rights on the parent stop place.
+     * An implementation can override it to authorize the parking itself.
+     *
+     * @param parking The parking to delete.
+     * @param parent  The stop place that the parking refers to.
+     * @throws AccessDeniedException if the user lacks the necessary permissions.
+     */
+    default void verifyCanDeleteParking(Parking parking, StopPlace parent) {
+        verifyCanEditEntities(List.of(parent));
+    }
+
+    /**
+     * Checks if the current user may save a version of the given parking.
+     * It gives the same answer as {@link #verifyCanEditParking}, without an exception.
+     *
+     * @param parking The parking to check.
+     * @param parent  The stop place that the parking refers to.
+     * @return {@code true} if the user can edit the parking, otherwise {@code false}.
+     */
+    default boolean canEditParking(Parking parking, StopPlace parent) {
+        return canEditEntity(parent);
+    }
+
+    /**
+     * Checks if the current user may delete the given parking.
+     * It gives the same answer as {@link #verifyCanDeleteParking}, without an exception.
+     *
+     * @param parking The parking to check.
+     * @param parent  The stop place that the parking refers to.
+     * @return {@code true} if the user can delete the parking, otherwise {@code false}.
+     */
+    default boolean canDeleteParking(Parking parking, StopPlace parent) {
+        return canEditEntity(parent);
+    }
 }
