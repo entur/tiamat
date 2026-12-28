@@ -17,6 +17,7 @@ package org.rutebanken.tiamat.rest.netex.publicationdelivery;
 
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.UnmarshalException;
+import jakarta.xml.bind.Unmarshaller;
 import org.entur.netex2.model.PublicationDeliveryStructure;
 import org.entur.netex2.model.SiteFrame;
 import org.entur.netex2.validation.NeTExValidator.NetexVersion;
@@ -25,6 +26,7 @@ import org.rutebanken.tiamat.netex.mapping.NetexMultilingualStringHelper;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.xml.sax.SAXException;
 
+import javax.xml.validation.Schema;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -180,6 +182,44 @@ public class PublicationDeliveryUnmarshallerTest {
                 .unmarshal(toStream(STOP_PLACE_WITH_PLACE_EQUIPMENTS_ID.formatted("1.16.1:NO-NeTEx-stops:1.5")));
 
         assertThat(publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame()).hasSize(1);
+    }
+
+    private static class SchemaRecordingUnmarshaller extends PublicationDeliveryUnmarshaller {
+        private boolean hookCalled;
+        private Schema receivedSchema;
+
+        SchemaRecordingUnmarshaller() throws IOException, SAXException {
+            super();
+        }
+
+        @Override
+        protected PublicationDeliveryStructure unmarshal(Unmarshaller jaxbUnmarshaller, InputStream inputStream, Schema schema)
+                throws JAXBException, IOException, SAXException {
+            hookCalled = true;
+            receivedSchema = schema;
+            return super.unmarshal(jaxbUnmarshaller, inputStream, schema);
+        }
+    }
+
+    @Test
+    public void passesSchemaToUnmarshalHookOnlyWhenValidationIsOn() throws Exception {
+        SchemaRecordingUnmarshaller validating = new SchemaRecordingUnmarshaller();
+        ReflectionTestUtils.setField(validating, "validateAgainstSchema", true);
+
+        PublicationDeliveryStructure publicationDelivery = validating
+                .unmarshal(toStream(STOP_PLACE_WITH_PLACE_EQUIPMENTS_ID.formatted("1.15:NO-NeTEx-stops:1.5")));
+
+        assertThat(validating.hookCalled).isTrue();
+        assertThat(validating.receivedSchema).isNotNull();
+        assertThat(publicationDelivery).isNotNull();
+
+        SchemaRecordingUnmarshaller notValidating = new SchemaRecordingUnmarshaller();
+        ReflectionTestUtils.setField(notValidating, "validateAgainstSchema", false);
+
+        notValidating.unmarshal(toStream(STOP_PLACE_WITH_PLACE_EQUIPMENTS_ID.formatted("1.15:NO-NeTEx-stops:1.5")));
+
+        assertThat(notValidating.hookCalled).isTrue();
+        assertThat(notValidating.receivedSchema).isNull();
     }
 
     private static PublicationDeliveryUnmarshaller validatingUnmarshaller() throws IOException, SAXException {

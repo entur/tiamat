@@ -32,6 +32,7 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.stream.StreamSource;
+import javax.xml.validation.Schema;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -95,13 +96,27 @@ public class PublicationDeliveryUnmarshaller {
             logger.debug("Valdiation enabled? {}", validateAgainstSchema);
         }
 
+        Schema schema = null;
         if(validateAgainstSchema) {
             BufferedInputStream bufferedInputStream = new BufferedInputStream(inputStream);
             NeTExValidator.NetexVersion schemaVersion = schemaVersionFor(readVersionAttribute(bufferedInputStream));
             inputStream = bufferedInputStream;
             logger.debug("Validating incoming publication delivery against NeTEx {} schema", schemaVersion);
-            jaxbUnmarshaller.setSchema(NeTExValidator.getNeTExValidator(schemaVersion).getSchema());
+            schema = NeTExValidator.getNeTExValidator(schemaVersion).getSchema();
         }
+
+        return unmarshal(jaxbUnmarshaller, inputStream, schema);
+    }
+
+    /**
+     * Unmarshals the stream into a publication delivery. A subclass can override this method to
+     * unmarshal and validate the stream in another way.
+     *
+     * @param schema the schema to validate against, or null when validation is off
+     */
+    protected PublicationDeliveryStructure unmarshal(Unmarshaller jaxbUnmarshaller, InputStream inputStream, Schema schema)
+            throws JAXBException, IOException, SAXException {
+        jaxbUnmarshaller.setSchema(schema);
 
         logger.debug("Unmarshalling incoming publication delivery structure. Schema validation enabled: {}", validateAgainstSchema);
 
