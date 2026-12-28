@@ -1,5 +1,6 @@
 package org.rutebanken.tiamat.ext.fintraffic.auth;
 
+import graphql.schema.DataFetchingEnvironment;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -14,8 +15,13 @@ import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.model.TopographicPlace;
 import org.rutebanken.tiamat.model.TopographicPlaceTypeEnumeration;
 import org.rutebanken.tiamat.model.VehicleModeEnumeration;
+import org.rutebanken.tiamat.model.authorization.EntityPermissions;
+import org.rutebanken.tiamat.repository.ParkingRepository;
 import org.rutebanken.tiamat.repository.TopographicPlaceRepository;
+import org.rutebanken.tiamat.repository.reference.ReferenceResolver;
+import org.rutebanken.tiamat.rest.graphql.fetchers.ParkingPermissionsFetcher;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Set;
@@ -27,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -173,6 +180,51 @@ class FintrafficParkingAuthorizationTest {
         FintrafficAuthorizationService service = service(false, false, false);
 
         assertThat(service.canDeleteEntity(stopPlace(OUT_OF_AREA)), equalTo(false));
+    }
+
+    @Test
+    void permissionsFieldDeniesDeleteWhenAnOlderVersionLiesOutsideTheArea() {
+        Parking older = parkingWithParentRef(OUT_OF_AREA);
+        older.setVersion(1L);
+        Parking latest = parkingWithParentRef(IN_AREA);
+        latest.setVersion(2L);
+
+        EntityPermissions permissions = permissionsOf(parkAndRideEditor(), older, latest);
+
+        assertThat(permissions.isCanEdit(), equalTo(true));
+        assertThat(permissions.isCanDelete(), equalTo(false));
+    }
+
+    @Test
+    void permissionsFieldAllowsDeleteWhenEveryVersionLiesInsideTheArea() {
+        Parking older = parkingWithParentRef(point(2.2, 2.2));
+        older.setVersion(1L);
+        Parking latest = parkingWithParentRef(IN_AREA);
+        latest.setVersion(2L);
+
+        EntityPermissions permissions = permissionsOf(parkAndRideEditor(), older, latest);
+
+        assertThat(permissions.isCanEdit(), equalTo(true));
+        assertThat(permissions.isCanDelete(), equalTo(true));
+    }
+
+    private static EntityPermissions permissionsOf(FintrafficAuthorizationService service,
+                                                   Parking older,
+                                                   Parking latest) {
+        ParkingRepository parkingRepository = mock(ParkingRepository.class);
+        when(parkingRepository.findFirstByNetexIdOrderByVersionDesc("FSR:Parking:1")).thenReturn(latest);
+        when(parkingRepository.findByNetexId("FSR:Parking:1")).thenReturn(List.of(older, latest));
+        ReferenceResolver referenceResolver = mock(ReferenceResolver.class);
+        doReturn(new StopPlace()).when(referenceResolver).resolve(any());
+
+        ParkingPermissionsFetcher fetcher = new ParkingPermissionsFetcher();
+        ReflectionTestUtils.setField(fetcher, "parkingRepository", parkingRepository);
+        ReflectionTestUtils.setField(fetcher, "referenceResolver", referenceResolver);
+        ReflectionTestUtils.setField(fetcher, "authorizationService", service);
+
+        DataFetchingEnvironment environment = mock(DataFetchingEnvironment.class);
+        when(environment.getSource()).thenReturn(latest);
+        return fetcher.get(environment);
     }
 
     private static FintrafficAuthorizationService parkAndRideEditor() {
