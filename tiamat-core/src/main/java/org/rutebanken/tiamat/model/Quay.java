@@ -17,6 +17,7 @@ package org.rutebanken.tiamat.model;
 
 import com.google.common.base.MoreObjects;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -25,6 +26,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +50,24 @@ public class Quay extends StopPlaceSpace_VersionStructure {
 
     @Enumerated(EnumType.STRING)
     protected LightingEnumeration lighting;
+
+    /**
+     * Height of the platform in metres, relative to the ground (bus) or to the rail track.
+     */
+    @Column(precision = 10, scale = 2)
+    protected BigDecimal platformHeight;
+
+    /**
+     * Length of the platform in metres.
+     */
+    @Column(precision = 10, scale = 2)
+    protected BigDecimal length;
+
+    /**
+     * Width of the platform in metres.
+     */
+    @Column(precision = 10, scale = 2)
+    protected BigDecimal width;
 
     /**
      * TODO: reconsider data type for compass bearing.
@@ -98,6 +118,30 @@ public class Quay extends StopPlaceSpace_VersionStructure {
         this.lighting = lighting;
     }
 
+    public BigDecimal getPlatformHeight() {
+        return platformHeight;
+    }
+
+    public void setPlatformHeight(BigDecimal platformHeight) {
+        this.platformHeight = platformHeight;
+    }
+
+    public BigDecimal getLength() {
+        return length;
+    }
+
+    public void setLength(BigDecimal length) {
+        this.length = length;
+    }
+
+    public BigDecimal getWidth() {
+        return width;
+    }
+
+    public void setWidth(BigDecimal width) {
+        this.width = width;
+    }
+
     @Override
     public boolean equals(Object object) {
         if (this == object) {
@@ -135,6 +179,10 @@ public class Quay extends StopPlaceSpace_VersionStructure {
                 .add("bearing", compassBearing)
                 .add("publicCode", publicCode)
                 .add("lighting", lighting)
+                .add("covered", covered)
+                .add("platformHeight", platformHeight)
+                .add("length", length)
+                .add("width", width)
                 .add("keyValues", getKeyValues())
                 .toString();
     }

@@ -2022,6 +2022,21 @@ public class GraphQLResourceStopPlaceIntegrationTest extends AbstractGraphQLReso
                             }
                             compassBearing: %s
                             lighting: %s
+                            covered: outdoors
+                            platformHeight: 0.18
+                            length: 24.5
+                            width: 2.75
+                            accessibilityAssessment: {
+                              limitations: {
+                                wheelchairAccess: TRUE
+                                stepFreeAccess: TRUE
+                                escalatorFreeAccess: TRUE
+                                liftFreeAccess: TRUE
+                                audibleSignalsAvailable: FALSE
+                                visualSignsAvailable: TRUE
+                                tactileGuidanceAvailable: PARTIAL
+                              }
+                            }
                           }]
                       }) {
                           id
@@ -2034,6 +2049,13 @@ public class GraphQLResourceStopPlaceIntegrationTest extends AbstractGraphQLReso
                             geometry { type coordinates }
                             compassBearing
                             lighting
+                            covered
+                            platformHeight
+                            length
+                            width
+                          }
+                          accessibilityAssessment {
+                            limitations { visualSignsAvailable tactileGuidanceAvailable }
                           }
                       }
                   }""".formatted(stopPlace.getNetexId(), quay.getNetexId(), name, shortName, description, lon, lat, compassBearing, lighting.value());
@@ -2041,6 +2063,9 @@ public class GraphQLResourceStopPlaceIntegrationTest extends AbstractGraphQLReso
         executeGraphqQLQueryOnly(graphQlJsonQuery)
                 .body("data.stopPlace[0].id", comparesEqualTo(stopPlace.getNetexId()))
                 .body("data.stopPlace[0].name.value", equalTo(stopPlace.getName().getValue()))
+                // The only quay's assessment is moved up to the stop place when saving
+                .body("data.stopPlace[0].accessibilityAssessment.limitations.visualSignsAvailable", equalTo("TRUE"))
+                .body("data.stopPlace[0].accessibilityAssessment.limitations.tactileGuidanceAvailable", equalTo("PARTIAL"))
                 .rootPath("data.stopPlace[0].quays[0]")
                     .body("id", comparesEqualTo(quay.getNetexId()))
                     .body("name.value", equalTo(name))
@@ -2050,7 +2075,11 @@ public class GraphQLResourceStopPlaceIntegrationTest extends AbstractGraphQLReso
                     .body("geometry.coordinates[0]", comparesEqualTo(lon))
                     .body("geometry.coordinates[1]", comparesEqualTo(lat))
                     .body("compassBearing", comparesEqualTo(compassBearing))
-                    .body("lighting", equalTo(lighting.value()));
+                    .body("lighting", equalTo(lighting.value()))
+                    .body("covered", equalTo("outdoors"))
+                    .body("platformHeight", comparesEqualTo(0.18f))
+                    .body("length", comparesEqualTo(24.5f))
+                    .body("width", comparesEqualTo(2.75f));
     }
 
 

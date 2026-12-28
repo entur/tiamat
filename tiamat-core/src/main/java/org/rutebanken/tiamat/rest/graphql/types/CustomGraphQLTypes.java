@@ -655,6 +655,9 @@ public class CustomGraphQLTypes {
             .field(newFieldDefinition()
                     .name(VISUAL_SIGNS_AVAILABLE)
                     .type(limitationStatusEnum))
+            .field(newFieldDefinition()
+                    .name(TACTILE_GUIDANCE_AVAILABLE)
+                    .type(limitationStatusEnum))
             .build();
 
     public static GraphQLObjectType accessibilityAssessmentObjectType = newObject()
@@ -699,6 +702,10 @@ public class CustomGraphQLTypes {
             .field(newInputObjectField()
                     .name(VISUAL_SIGNS_AVAILABLE)
                     .type(new GraphQLNonNull(limitationStatusEnum)))
+            .field(newInputObjectField()
+                    .name(TACTILE_GUIDANCE_AVAILABLE)
+                    .type(limitationStatusEnum)
+                    .description("Optional. The stored value is kept when this field is left out."))
             .build();
 
     public static GraphQLInputObjectType accessibilityAssessmentInputObjectType = GraphQLInputObjectType.newInputObject()

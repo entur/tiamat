@@ -42,6 +42,9 @@ public class AccessibilityLimitation_VersionedChildStructure
     @Enumerated(EnumType.STRING)
     protected LimitationStatusEnumeration visualSignsAvailable;
 
+    @Enumerated(EnumType.STRING)
+    protected LimitationStatusEnumeration tactileGuidanceAvailable;
+
     public LimitationStatusEnumeration getWheelchairAccess() {
         return wheelchairAccess;
     }
@@ -88,6 +91,14 @@ public class AccessibilityLimitation_VersionedChildStructure
 
     public void setVisualSignsAvailable(LimitationStatusEnumeration value) {
         this.visualSignsAvailable = value;
+    }
+
+    public LimitationStatusEnumeration getTactileGuidanceAvailable() {
+        return tactileGuidanceAvailable;
+    }
+
+    public void setTactileGuidanceAvailable(LimitationStatusEnumeration value) {
+        this.tactileGuidanceAvailable = value;
     }
 
 }

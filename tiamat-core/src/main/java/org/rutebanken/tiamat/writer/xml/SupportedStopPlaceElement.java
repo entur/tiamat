@@ -52,6 +52,10 @@ public class SupportedStopPlaceElement {
 
         // Quay-specific
         paths.add(QUAY + "/Lighting");
+        paths.add(QUAY + "/Covered");
+        paths.add(QUAY + "/PlatformHeight");
+        paths.add(QUAY + "/Length");
+        paths.add(QUAY + "/Width");
         paths.add(QUAY + "/CompassBearing");
         paths.add(BOARDING_POSITION + "/PublicCode");
         paths.add(BOARDING_POSITION + "/Centroid/Location/Longitude");
@@ -81,6 +85,7 @@ public class SupportedStopPlaceElement {
         paths.add(prefix + "/AccessibilityAssessment/limitations/AccessibilityLimitation/LiftFreeAccess");
         paths.add(prefix + "/AccessibilityAssessment/limitations/AccessibilityLimitation/AudibleSignalsAvailable");
         paths.add(prefix + "/AccessibilityAssessment/limitations/AccessibilityLimitation/VisualSignsAvailable");
+        paths.add(prefix + "/AccessibilityAssessment/limitations/AccessibilityLimitation/TactileGuidanceAvailable");
 
         // Place equipments
         paths.add(prefix + "/placeEquipments/ShelterEquipment/Enclosed");
