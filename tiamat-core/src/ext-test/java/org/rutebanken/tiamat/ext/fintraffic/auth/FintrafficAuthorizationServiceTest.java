@@ -307,7 +307,7 @@ class FintrafficAuthorizationServiceTest {
 
     @Test
     public void testCanEditEntityWithNullCentroidAndParentSiteRef() {
-        // Parking without centroid is denied even with a parentSiteRef, unless the user holds {entities} rights
+        // The service denies a parking without centroid, even with a parentSiteRef, unless the user holds {entities} rights
         Parking parkingWithoutGeometry = getParking("FSR:Parking:99", null);
         parkingWithoutGeometry.setParentSiteRef(new SiteRefStructure("FSR:StopPlace:50"));
 

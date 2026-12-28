@@ -140,7 +140,7 @@ public class FintrafficAuthorizationService implements AuthorizationService {
 
     /**
      * A user who may edit the parent stop place may edit the parking.
-     * Otherwise the entity check on the parking decides, and its point alone is used.
+     * Otherwise the entity check on the parking decides. That check uses the parking point alone.
      */
     private boolean canEditParking(Parking parking, StopPlace parent, boolean logAuthorizationCheck) {
         return canEditEntity(parent, logAuthorizationCheck) || canEditEntity(parking, logAuthorizationCheck);
@@ -220,7 +220,7 @@ public class FintrafficAuthorizationService implements AuthorizationService {
             if (centroid == null && entity instanceof Site_VersionStructure site && site.getParentSiteRef() != null
                     && !(entity instanceof Parking)) {
                 // Parent entity was already geographically authorized — skip geographic check for this child.
-                // A parking is excluded: its own point decides, because the parent may be outside the user's area.
+                // This rule skips a parking: its own point decides, because the parent may lie outside the user's area.
                 return true;
             }
             if (centroid == null) {
