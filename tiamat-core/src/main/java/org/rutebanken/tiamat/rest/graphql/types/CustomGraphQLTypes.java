@@ -1165,10 +1165,14 @@ public class CustomGraphQLTypes {
             )
             .build();
 
-    public static GraphQLObjectType createParkingObjectType(GraphQLObjectType validBetweenObjectType) {
+    public static GraphQLObjectType createParkingObjectType(GraphQLObjectType validBetweenObjectType,
+                                                            GraphQLObjectType entityPermissionObjectType) {
         return newObject()
                 .name(OUTPUT_TYPE_PARKING)
                 .field(netexIdFieldDefinition)
+                .field(newFieldDefinition()
+                        .name(PERMISSIONS)
+                        .type(entityPermissionObjectType))
                 .field(newFieldDefinition()
                         .name(VERSION)
                         .type(GraphQLString))

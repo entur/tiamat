@@ -37,7 +37,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
-import java.util.Arrays;
+import java.util.List;
 
 @Transactional
 @Service
@@ -123,14 +123,14 @@ public class ParkingVersionedSaverService {
 
     /**
      * A parking must refer to a stop place.
-     * And the user must be authorized to edit this stop place.
+     * And the authorization service must approve the edit of the parking itself.
      * In NeTEx, a parking can refer to any site. But this implementation is for now limited to stop place.
      *
      * @param parking
      */
     private void resolveAndAuthorizeParkingSiteRef(Parking parking) {
-        StopPlace parentSite = resolveParentStopPlace(parking);
-        authorizationService.verifyCanEditEntities( Arrays.asList(parentSite));
+        verifyParentIsStopPlace(parking);
+        authorizationService.verifyCanEditEntities(List.of(parking));
     }
 
     /**
@@ -138,18 +138,16 @@ public class ParkingVersionedSaverService {
      * The reference has no foreign key backing it, so this is what keeps a parking from being
      * orphaned. It runs independently of authorization and on every save path.
      *
-     * @return the stop place the parking belongs to, never null
      * @throws IllegalArgumentException if the reference does not resolve, or resolves to something
      *                                  other than a stop place
      */
-    StopPlace resolveParentStopPlace(Parking parking) {
+    void verifyParentIsStopPlace(Parking parking) {
         DataManagedObjectStructure parentSite = referenceResolver.resolve(parking.getParentSiteRef());
         if (parentSite == null) {
             throw new IllegalArgumentException("Cannot save parking without resolvable parent site ref: " + parking.toString());
         }
-        if (!(parentSite instanceof StopPlace stopPlace)) {
+        if (!(parentSite instanceof StopPlace)) {
             throw new IllegalArgumentException("Parking must have a parentSiteRef pointing to stop place. Parking: " + parking.toString() + " Parent site: " + parentSite);
         }
-        return stopPlace;
     }
 }
