@@ -13,6 +13,8 @@ import org.rutebanken.tiamat.repository.ParkingRepository;
 import org.rutebanken.tiamat.repository.reference.ReferenceResolver;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
@@ -103,6 +105,38 @@ class ParkingPermissionsFetcherTest {
 
         assertThat(permissions.isCanEdit()).isFalse();
         assertThat(permissions.isCanDelete()).isFalse();
+    }
+
+    @Test
+    void olderVersionFailingEditCheckGivesNoDeleteButKeepsEdit() {
+        Parking olderVersion = new Parking();
+        olderVersion.setNetexId(PARKING_ID);
+        olderVersion.setVersion(1L);
+        parking.setVersion(2L);
+        when(parkingRepository.findByNetexId(PARKING_ID)).thenReturn(List.of(olderVersion, parking));
+        when(authorizationService.canEditEntity(parking)).thenReturn(true);
+        when(authorizationService.canEditEntity(olderVersion)).thenReturn(false);
+
+        EntityPermissions permissions = fetcher.get(environment);
+
+        assertThat(permissions.isCanEdit()).isTrue();
+        assertThat(permissions.isCanDelete()).isFalse();
+    }
+
+    @Test
+    void everyVersionPassingEditCheckGivesDelete() {
+        Parking olderVersion = new Parking();
+        olderVersion.setNetexId(PARKING_ID);
+        olderVersion.setVersion(1L);
+        parking.setVersion(2L);
+        when(parkingRepository.findByNetexId(PARKING_ID)).thenReturn(List.of(olderVersion, parking));
+        when(authorizationService.canEditEntity(parking)).thenReturn(true);
+        when(authorizationService.canEditEntity(olderVersion)).thenReturn(true);
+
+        EntityPermissions permissions = fetcher.get(environment);
+
+        assertThat(permissions.isCanEdit()).isTrue();
+        assertThat(permissions.isCanDelete()).isTrue();
     }
 
     @Test
