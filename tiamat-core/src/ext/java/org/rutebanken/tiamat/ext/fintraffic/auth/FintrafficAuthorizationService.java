@@ -159,38 +159,56 @@ public class FintrafficAuthorizationService implements AuthorizationService {
         }
 
         if (entity instanceof StopPlace stop) {
-            // Ensure that user has sufficient permission to edit all nested entities
-            if (!stop.getChildren().stream().allMatch(e -> canEditEntity(e, logAuthorizationCheck))) {
-                return false;
-            }
-            if (!stop.getQuays().stream().allMatch(e -> canEditEntity(e, logAuthorizationCheck))) {
-                return false;
-            }
+            return canEditNestedEntities(stop, logAuthorizationCheck) && isInsideUserArea(stop, logAuthorizationCheck);
         }
-
+        if (entity instanceof Parking parking) {
+            return isParkingInsideUserArea(parking, logAuthorizationCheck);
+        }
         if (entity instanceof Zone_VersionStructure zone) {
-            Point centroid = zone.getCentroid();
-            if (centroid == null && entity instanceof Site_VersionStructure site && site.getParentSiteRef() != null
-                    && !(entity instanceof Parking)) {
-                // Parent entity was already geographically authorized — skip geographic check for this child.
-                // This rule does not apply to a parking. The parking point decides, because the parent may lie outside the user's area.
-                return true;
-            }
-            if (centroid == null) {
-                // Allow administrators to edit entities with missing centroid
-                if (trivoreAuthorizations.hasAccess(ENTITY_TYPE_ALL, TRANSPORT_MODE_ALL, ADMINISTER)) {
-                    return true;
-                }
-                if (entity instanceof Parking) {
-                    logger.warn("Parking {} has no centroid — denying edit.", entity.getNetexId());
-                } else {
-                    logger.warn("Entity {} has no centroid and no parent site ref — denying edit.", entity.getNetexId());
-                }
-                return false;
-            }
-            return canEditEntity(centroid, logAuthorizationCheck);
+            return isInsideUserArea(zone, logAuthorizationCheck);
         }
         return true;
+    }
+
+    /**
+     * Check that the user may edit every child stop place and every quay of a stop place.
+     */
+    private boolean canEditNestedEntities(StopPlace stop, boolean logAuthorizationCheck) {
+        return stop.getChildren().stream().allMatch(e -> canEditEntity(e, logAuthorizationCheck))
+                && stop.getQuays().stream().allMatch(e -> canEditEntity(e, logAuthorizationCheck));
+    }
+
+    private boolean isInsideUserArea(Zone_VersionStructure zone, boolean logAuthorizationCheck) {
+        Point centroid = zone.getCentroid();
+        if (centroid != null) {
+            return canEditEntity(centroid, logAuthorizationCheck);
+        }
+        if (zone instanceof Site_VersionStructure site && site.getParentSiteRef() != null) {
+            // A child site with no centroid inherits the area check of its parent
+            return true;
+        }
+        if (canEditWithoutCentroid()) {
+            return true;
+        }
+        logger.warn("Entity {} has no centroid and no parent site ref — denying edit.", zone.getNetexId());
+        return false;
+    }
+
+    private boolean isParkingInsideUserArea(Parking parking, boolean logAuthorizationCheck) {
+        Point centroid = parking.getCentroid();
+        if (centroid != null) {
+            return canEditEntity(centroid, logAuthorizationCheck);
+        }
+        // Saving a parking never checks the parent's area, so a parking with no centroid needs an administrator
+        if (canEditWithoutCentroid()) {
+            return true;
+        }
+        logger.warn("Parking {} has no centroid — denying edit.", parking.getNetexId());
+        return false;
+    }
+
+    private boolean canEditWithoutCentroid() {
+        return trivoreAuthorizations.hasAccess(ENTITY_TYPE_ALL, TRANSPORT_MODE_ALL, ADMINISTER);
     }
 
     /**
