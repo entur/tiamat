@@ -90,10 +90,7 @@ public class QuayMapper extends CustomMapper<Quay, org.rutebanken.tiamat.model.Q
     @Override
     public void mapBtoA(org.rutebanken.tiamat.model.Quay quay, Quay quay2, MappingContext context) {
         super.mapBtoA(quay, quay2, context);
-        if (quay.getPlaceEquipments() != null &&
-                quay.getPlaceEquipments().getInstalledEquipment() != null &&
-                quay.getPlaceEquipments().getInstalledEquipment().isEmpty()) {
-            quay.setPlaceEquipments(null);
+        if (PlaceEquipmentMapper.hasNoEquipment(quay2.getPlaceEquipments())) {
             quay2.setPlaceEquipments(null);
         }
 

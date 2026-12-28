@@ -25,6 +25,7 @@ import org.rutebanken.tiamat.TiamatIntegrationTest;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.exporter.params.StopPlaceSearch;
 import org.rutebanken.tiamat.model.EmbeddableMultilingualString;
+import org.rutebanken.tiamat.model.PlaceEquipment;
 import org.rutebanken.tiamat.model.Quay;
 import org.rutebanken.tiamat.model.VehicleModeEnumeration;
 import org.rutebanken.tiamat.model.GroupOfStopPlaces;
@@ -607,6 +608,40 @@ public class StreamingPublicationDeliveryIntegrationTest extends TiamatIntegrati
                 .contains("<ParkingPaymentProcess>free</ParkingPaymentProcess>")
                 .contains("<ParkingUserTypes>allUsers</ParkingUserTypes>");
         validate(xml);
+    }
+
+    @Test
+    public void doesNotExportEmptyPlaceEquipments() throws Exception {
+        Quay quay = new Quay(new EmbeddableMultilingualString("Quay"));
+        quay.setPlaceEquipments(emptyPlaceEquipment("TST:PlaceEquipment:1"));
+        StopPlace stopPlace = new StopPlace(new EmbeddableMultilingualString("Stop with empty equipment"));
+        stopPlace.setTransportMode(VehicleModeEnumeration.BUS);
+        stopPlace.setPlaceEquipments(emptyPlaceEquipment("TST:PlaceEquipment:2"));
+        stopPlace.getQuays().add(quay);
+        stopPlaceRepository.save(stopPlace);
+
+        org.rutebanken.tiamat.model.Parking parking = new org.rutebanken.tiamat.model.Parking();
+        parking.setNetexId("TST:Parking:3");
+        parking.setVersion(1L);
+        parking.setParentSiteRef(new SiteRefStructure(stopPlace.getNetexId()));
+        parking.setPlaceEquipments(emptyPlaceEquipment("TST:PlaceEquipment:3"));
+        parkingRepository.save(parking);
+        parkingRepository.flush();
+
+        String xml = exportAll();
+
+        assertThat(xml).contains("TST:Parking:3");
+        assertThat(xml)
+                .as("the schema requires at least one equipment in placeEquipments")
+                .doesNotContain("placeEquipments");
+        validate(xml);
+    }
+
+    private static PlaceEquipment emptyPlaceEquipment(String netexId) {
+        PlaceEquipment placeEquipment = new PlaceEquipment();
+        placeEquipment.setNetexId(netexId);
+        placeEquipment.setVersion(1L);
+        return placeEquipment;
     }
 
     private String exportAll() throws Exception {

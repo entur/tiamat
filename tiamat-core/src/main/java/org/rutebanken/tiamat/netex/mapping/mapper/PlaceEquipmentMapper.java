@@ -36,6 +36,14 @@ import java.util.stream.Collectors;
 @Component
 public class PlaceEquipmentMapper extends CustomMapper<PlaceEquipments_RelStructure, PlaceEquipment> {
 
+    /**
+     * The schema requires at least one equipment in placeEquipments. mapBtoA skips equipment types
+     * NeTEx export does not support, so check the mapped element, not the Tiamat entity.
+     */
+    static boolean hasNoEquipment(PlaceEquipments_RelStructure placeEquipments) {
+        return placeEquipments != null && placeEquipments.getInstalledEquipmentRefOrInstalledEquipment().isEmpty();
+    }
+
     final ObjectFactory objectFactory = new ObjectFactory();
 
 

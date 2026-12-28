@@ -73,10 +73,16 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
     @Override
     public void mapBtoA(org.rutebanken.tiamat.model.Parking tiamatParking, Parking netexParking, MappingContext context) {
         super.mapBtoA(tiamatParking, netexParking, context);
+        if (PlaceEquipmentMapper.hasNoEquipment(netexParking.getPlaceEquipments())) {
+            netexParking.setPlaceEquipments(null);
+        }
         if (tiamatParking.getParkingAreas() != null &&
                 !tiamatParking.getParkingAreas().isEmpty()) {
 
             List<ParkingArea> parkingAreas = mapperFacade.mapAsList(tiamatParking.getParkingAreas(), ParkingArea.class, context);
+            parkingAreas.stream()
+                    .filter(parkingArea -> PlaceEquipmentMapper.hasNoEquipment(parkingArea.getPlaceEquipments()))
+                    .forEach(parkingArea -> parkingArea.setPlaceEquipments(null));
             final List<JAXBElement<ParkingArea>> wrappedParkingAreas = parkingAreas.stream()
                     .map(pa -> new ObjectFactory().createParkingArea(pa))
                     .toList();
