@@ -13,6 +13,7 @@ import javax.xml.transform.stream.StreamSource;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.ZoneId;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,10 +48,10 @@ class ReadApiNetexPublicationDeliveryServiceTest {
 
     @Test
     void streamPublicationDelivery_withNoEntities_producesValidPublicationDelivery() throws Exception {
-        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class))).thenReturn(Stream.of());
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any())).thenReturn(Stream.of());
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), out);
+        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), Set.of(), out);
         String xml = out.toString();
 
         assertThat(xml).contains("<PublicationDelivery");
@@ -66,11 +67,11 @@ class ReadApiNetexPublicationDeliveryServiceTest {
         String fareZoneXml = "<FareZone id=\"TKL:FareZone:A\" version=\"1\"><Name>Zone A</Name></FareZone>";
         ReadApiEntityOutRecord fareZoneRecord = new ReadApiEntityOutRecord("FareZone", fareZoneXml);
 
-        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class)))
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any()))
                 .thenReturn(Stream.of(fareZoneRecord));
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), out);
+        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), Set.of(), out);
         String xml = out.toString();
 
         assertThat(xml).contains("<tariffZones>");
@@ -108,7 +109,7 @@ class ReadApiNetexPublicationDeliveryServiceTest {
                 + "<ParkingLayout>openSpace</ParkingLayout></Parking>";
         String fareZoneXml = "<FareZone version=\"1\" id=\"NYS:FareZone:A\"><Name>Zone A</Name></FareZone>";
 
-        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class))).thenReturn(Stream.of(
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any())).thenReturn(Stream.of(
                 new ReadApiEntityOutRecord("ScheduledStopPoint", scheduledStopPointXml),
                 new ReadApiEntityOutRecord("PassengerStopAssignment", passengerStopAssignmentXml),
                 new ReadApiEntityOutRecord("TopographicPlace", topographicPlaceXml),
@@ -118,7 +119,7 @@ class ReadApiNetexPublicationDeliveryServiceTest {
         ));
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), out);
+        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), Set.of(), out);
 
         assertValidatesAgainstNetexSchema(out.toByteArray());
     }
@@ -127,11 +128,11 @@ class ReadApiNetexPublicationDeliveryServiceTest {
     void streamPublicationDelivery_withOnlyFareZones_validatesAgainstNetexSchema() throws Exception {
         String fareZoneXml = "<FareZone version=\"1\" id=\"NYS:FareZone:A\"><Name>Zone A</Name></FareZone>";
 
-        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class)))
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any()))
                 .thenReturn(Stream.of(new ReadApiEntityOutRecord("FareZone", fareZoneXml)));
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), out);
+        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), Set.of(), out);
 
         assertValidatesAgainstNetexSchema(out.toByteArray());
     }
@@ -145,11 +146,11 @@ class ReadApiNetexPublicationDeliveryServiceTest {
         ReadApiEntityOutRecord parkingRecord = new ReadApiEntityOutRecord("Parking", parkingXml);
         ReadApiEntityOutRecord fareZoneRecord = new ReadApiEntityOutRecord("FareZone", fareZoneXml);
 
-        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class)))
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any()))
                 .thenReturn(Stream.of(stopPlaceRecord, parkingRecord, fareZoneRecord));
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), out);
+        service.streamPublicationDelivery(mock(ReadApiSearchKey.class), Set.of(), out);
         String xml = out.toString();
 
         // NeTEx SiteFrameGroup requires TariffZoneInFrameGroup after SiteInFrameGroup

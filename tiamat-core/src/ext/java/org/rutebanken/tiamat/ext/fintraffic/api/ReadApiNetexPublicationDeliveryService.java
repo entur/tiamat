@@ -1,6 +1,7 @@
 package org.rutebanken.tiamat.ext.fintraffic.api;
 
 import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiEntityOutRecord;
+import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiEntityType;
 import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiSearchKey;
 import org.rutebanken.tiamat.ext.fintraffic.api.repository.NetexRepository;
 import org.rutebanken.tiamat.netex.id.ValidPrefixList;
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Iterator;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public class ReadApiNetexPublicationDeliveryService {
@@ -171,12 +173,13 @@ public class ReadApiNetexPublicationDeliveryService {
     @Transactional(isolation = Isolation.READ_COMMITTED, readOnly = true)
     public void streamPublicationDelivery(
             ReadApiSearchKey searchKey,
+            Set<ReadApiEntityType> entityTypes,
             OutputStream outputStream
     ) throws IOException {
         Instant start = Instant.now();
         int entities = 0;
         try (BufferedReader xmlReader = new BufferedReader(new StringReader(getPublicationDeliveryTemplate()));
-             Stream<ReadApiEntityOutRecord> stopPlaceStream = this.netexRepository.streamStopPlaces(searchKey)) {
+             Stream<ReadApiEntityOutRecord> stopPlaceStream = this.netexRepository.streamStopPlaces(searchKey, entityTypes)) {
             Iterator<ReadApiEntityOutRecord> netexIterator = stopPlaceStream.iterator();
             String previousType = null;
             String line;

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.config.JerseyConfig;
 import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiEntityOutRecord;
+import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiEntityType;
 import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiSearchKey;
 import org.rutebanken.tiamat.ext.fintraffic.api.repository.NetexRepository;
 import org.rutebanken.tiamat.model.VehicleModeEnumeration;
@@ -44,8 +45,10 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -123,10 +126,10 @@ class FintrafficApiControllerTest {
                 "<Parking id=\"FSR:Parking:1\" version=\"1\"/>"
         );
 
-        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class)))
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any()))
                 .thenReturn(Stream.of(scheduledStopPoint, topographicPlace, stopPlace, parking));
 
-        controller.getNetexStream(transportModes, areaCodes, null, response);
+        controller.getNetexStream(transportModes, areaCodes, null, null, response);
 
         String output = outputStream.toString(StandardCharsets.UTF_8);
         assertThat(output, containsString("FSR:ScheduledStopPoint:1"));
@@ -145,50 +148,103 @@ class FintrafficApiControllerTest {
 
     @Test
     void getNetexStreamRejectsNonNumericMunicipalityCode() {
-        controller.getNetexStream(null, null, new String[]{"ABC"}, response);
+        controller.getNetexStream(null, null, new String[]{"ABC"}, null, response);
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
     void getNetexStreamRejectsTwoDigitMunicipalityCode() {
-        controller.getNetexStream(null, null, new String[]{"99"}, response);
+        controller.getNetexStream(null, null, new String[]{"99"}, null, response);
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
     void getNetexStreamRejectsInvalidAreaCode() {
-        controller.getNetexStream(null, new String[]{"123"}, null, response);
+        controller.getNetexStream(null, new String[]{"123"}, null, null, response);
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
     void getNetexStreamAcceptsFirstThreeDigitMunicipalityCode() {
-        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class)))
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any()))
                 .thenReturn(Stream.empty());
 
-        controller.getNetexStream(null, null, new String[]{"000"}, response);
+        controller.getNetexStream(null, null, new String[]{"000"}, null, response);
         verify(response, never()).setStatus(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
     void getNetexStreamAcceptsLastFourDigitMunicipalityCode() {
-        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class)))
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any()))
                 .thenReturn(Stream.empty());
 
-        controller.getNetexStream(null, null, new String[]{"9999"}, response);
+        controller.getNetexStream(null, null, new String[]{"9999"}, null, response);
         verify(response, never()).setStatus(HttpServletResponse.SC_BAD_REQUEST);
     }
 
     @Test
     void getNetexStreamRejectsFiveDigitMunicipalityCode() {
-        controller.getNetexStream(null, null, new String[]{"10000"}, response);
+        controller.getNetexStream(null, null, new String[]{"10000"}, null, response);
         verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+    }
+
+    @Test
+    void entityTypesParkingIsPassedToTheRepository() {
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any()))
+                .thenAnswer(invocation -> Stream.empty());
+
+        controller.getNetexStream(null, null, null, new String[]{"Parking"}, response);
+        controller.getNetexStream(null, null, null, new String[]{"Parking", "Parking"}, response);
+
+        verify(netexRepository, times(2)).streamStopPlaces(any(ReadApiSearchKey.class),
+                eq(Set.of(ReadApiEntityType.Parking)));
+        verify(response, never()).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+    }
+
+    @Test
+    void noEntityTypesPassesAnEmptySetToTheRepository() {
+        when(netexRepository.streamStopPlaces(any(ReadApiSearchKey.class), any()))
+                .thenReturn(Stream.empty());
+
+        controller.getNetexStream(null, null, null, null, response);
+
+        verify(netexRepository).streamStopPlaces(any(ReadApiSearchKey.class), eq(Set.of()));
+    }
+
+    @Test
+    void unknownOrEmptyEntityTypesAreRejected() {
+        for (String value : new String[]{"StopPlace", "parking", ""}) {
+            HttpServletResponse rejected = mock(HttpServletResponse.class);
+            controller.getNetexStream(null, null, null, new String[]{value}, rejected);
+            verify(rejected).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        }
+        verify(netexRepository, never()).streamStopPlaces(any(), any());
+        assertThat(outputStream.size(), org.hamcrest.Matchers.is(0));
+    }
+
+    @Test
+    void entityTypesDocumentationListsExactlyParking() throws Exception {
+        Method method = FintrafficApiController.class.getMethod("getNetexStream",
+                String[].class, String[].class, String[].class, String[].class, HttpServletResponse.class);
+
+        Parameter entityTypes = Arrays.stream(method.getParameters())
+                .filter(p -> p.isAnnotationPresent(RequestParam.class)
+                        && "entityTypes".equals(p.getAnnotation(RequestParam.class).value()))
+                .findFirst()
+                .orElseThrow();
+
+        io.swagger.v3.oas.annotations.Parameter documentation =
+                entityTypes.getAnnotation(io.swagger.v3.oas.annotations.Parameter.class);
+        assertThat(documentation, notNullValue());
+        assertThat(Arrays.asList(documentation.array().schema().allowableValues()), containsInAnyOrder("Parking"));
+        assertThat(Arrays.asList(documentation.array().schema().allowableValues()),
+                containsInAnyOrder(Arrays.stream(ReadApiEntityType.values()).map(Enum::name).toArray(String[]::new)));
     }
 
     @Test
     void transportModesDocumentationListsEveryVehicleMode() throws Exception {
         Method method = FintrafficApiController.class.getMethod("getNetexStream",
-                String[].class, String[].class, String[].class, HttpServletResponse.class);
+                String[].class, String[].class, String[].class, String[].class, HttpServletResponse.class);
 
         Parameter transportModes = Arrays.stream(method.getParameters())
                 .filter(p -> p.isAnnotationPresent(RequestParam.class)

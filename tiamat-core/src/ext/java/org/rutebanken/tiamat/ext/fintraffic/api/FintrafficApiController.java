@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import org.rutebanken.tiamat.ext.fintraffic.FintrafficConstants;
 import org.rutebanken.tiamat.ext.fintraffic.api.model.FintrafficReadApiSearchKey;
+import org.rutebanken.tiamat.ext.fintraffic.api.model.ReadApiEntityType;
 import org.rutebanken.tiamat.model.VehicleModeEnumeration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
@@ -25,6 +26,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.EnumSet;
+import java.util.Set;
 
 @Profile("fintraffic-read-api")
 @Controller
@@ -48,7 +51,19 @@ public class FintrafficApiController {
                     + "A child stop place matches on its own values and on the values of its parent stop place. "
                     + "A stop place is in the response only when it matches every parameter that the request sets. "
                     + "A parking without a parent stop place never matches a filter. "
-                    + "The filters do not remove municipality topographic places or valid fare zones."
+                    + "The filters do not remove municipality topographic places or valid fare zones. "
+                    + "To get parking data, set the parameter entityTypes to Parking. "
+                    + "The response then holds the parkings, the stop places that the parkings reference, "
+                    + "and the parents of those stop places. "
+                    + "It holds no scheduled stop points and no passenger stop assignments. "
+                    + "It holds the municipality topographic places and the fare zones, as for the other filters. "
+                    + "A parking is in the response only when its parent stop place exists and is not deleted. "
+                    + "The other parameters select the parkings through the parent stop place, and every parameter must match. "
+                    + "Examples. "
+                    + "Every parking and its stop place: ?entityTypes=Parking. "
+                    + "The parkings of the stop places in one municipality: ?entityTypes=Parking&municipalityCodes=091. "
+                    + "The parkings of the stop places of one area: ?entityTypes=Parking&areaCodes=HSL. "
+                    + "Full stop data that includes the parkings: no entityTypes parameter."
     )
     @ApiResponses({
             @ApiResponse(
@@ -121,12 +136,31 @@ public class FintrafficApiController {
                     ))
             )
             @RequestParam(value = "municipalityCodes", required = false) String[] municipalityCode,
+            @Parameter(
+                    name = "entityTypes",
+                    in = ParameterIn.QUERY,
+                    description = "Return only these entity types. The only value is Parking. "
+                            + "The value is case-sensitive. "
+                            + "With Parking, the response holds the parkings, the stop places that they reference, "
+                            + "the parents of those stop places, the municipality topographic places and the fare zones. "
+                            + "It holds no scheduled stop points and no passenger stop assignments. "
+                            + "Without this parameter, the response holds every entity type.",
+                    style = ParameterStyle.FORM,
+                    explode = Explode.TRUE,
+                    array = @ArraySchema(schema = @Schema(
+                            type = "string",
+                            allowableValues = {"Parking"}
+                    ))
+            )
+            @RequestParam(value = "entityTypes", required = false) String[] entityType,
             @Parameter(hidden = true) HttpServletResponse response
     ) {
+        Set<ReadApiEntityType> entityTypes;
         try {
             validateTransportModes(transportMode);
             FintrafficConstants.validateAreaCodes(areaCode);
             FintrafficConstants.validateMunicipalityCodes(municipalityCode);
+            entityTypes = parseEntityTypes(entityType);
         } catch (IllegalArgumentException e) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return;
@@ -138,10 +172,21 @@ public class FintrafficApiController {
 
         try (OutputStream outputStream = response.getOutputStream()) {
             FintrafficReadApiSearchKey searchKey = new FintrafficReadApiSearchKey(transportMode, areaCode, municipalityCode);
-            readApiNetexPublicationDeliveryService.streamPublicationDelivery(searchKey, outputStream);
+            readApiNetexPublicationDeliveryService.streamPublicationDelivery(searchKey, entityTypes, outputStream);
         } catch (IOException e) {
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private static Set<ReadApiEntityType> parseEntityTypes(String[] entityTypes) {
+        if (entityTypes == null) {
+            return Set.of();
+        }
+        Set<ReadApiEntityType> parsed = EnumSet.noneOf(ReadApiEntityType.class);
+        for (String value : entityTypes) {
+            parsed.add(ReadApiEntityType.fromValue(value));
+        }
+        return Set.copyOf(parsed);
     }
 
     private void validateTransportModes(String[] transportModes) {
