@@ -307,12 +307,12 @@ class FintrafficAuthorizationServiceTest {
 
     @Test
     public void testCanEditEntityWithNullCentroidAndParentSiteRef() {
-        // Parking without centroid but with parentSiteRef — parent was already geographically authorized
+        // Parking without centroid is denied even with a parentSiteRef, unless the user holds {entities} rights
         Parking parkingWithoutGeometry = getParking("FSR:Parking:99", null);
         parkingWithoutGeometry.setParentSiteRef(new SiteRefStructure("FSR:StopPlace:50"));
 
         FintrafficAuthorizationService authorizationService = getAuthorizationService();
-        assertThat(authorizationService.canEditEntity(parkingWithoutGeometry), equalTo(true));
+        assertThat(authorizationService.canEditEntity(parkingWithoutGeometry), equalTo(false));
     }
 
     @Test

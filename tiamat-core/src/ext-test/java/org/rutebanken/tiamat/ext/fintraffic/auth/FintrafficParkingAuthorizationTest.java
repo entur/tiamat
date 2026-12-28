@@ -68,6 +68,20 @@ class FintrafficParkingAuthorizationTest {
     private static FintrafficAuthorizationService service(boolean stopPlaceManage,
                                                           boolean parkingManage,
                                                           boolean parkingAdminister) {
+        return service(stopPlaceManage, parkingManage, parkingAdminister, false);
+    }
+
+    /**
+     * An administrator holds {entities}:{all}:administer, which cascades to every narrower permission.
+     */
+    private static FintrafficAuthorizationService administrator() {
+        return service(false, true, true, true);
+    }
+
+    private static FintrafficAuthorizationService service(boolean stopPlaceManage,
+                                                          boolean parkingManage,
+                                                          boolean parkingAdminister,
+                                                          boolean entitiesAdminister) {
         TopographicPlaceRepository repository = mock(TopographicPlaceRepository.class);
         TrivoreAuthorizations authorizations = mock(TrivoreAuthorizations.class);
 
@@ -89,7 +103,63 @@ class FintrafficParkingAuthorizationTest {
         when(authorizations.hasAccess(eq("Parking"), eq("{all}"), eq(TrivorePermission.ADMINISTER), anyBoolean()))
                 .thenReturn(parkingAdminister);
 
+        when(authorizations.hasAccess(eq("{entities}"), eq("{all}"), eq(TrivorePermission.ADMINISTER)))
+                .thenReturn(entitiesAdminister);
+        when(authorizations.hasAccess(eq("{entities}"), eq("{all}"), eq(TrivorePermission.ADMINISTER), anyBoolean()))
+                .thenReturn(entitiesAdminister);
+
         return new FintrafficAuthorizationService(authorizations, repository, false, true, false);
+    }
+
+    private static Parking parkingWithParentRef(Point centroid) {
+        Parking parking = parking(centroid);
+        parking.setParentSiteRef(new org.rutebanken.tiamat.model.SiteRefStructure("FSR:StopPlace:1"));
+        return parking;
+    }
+
+    @Test
+    void entityCheckDeniesParkingWithoutCentroidEvenWithParentRef() {
+        assertThat(parkAndRideEditor().canEditEntity(parkingWithParentRef(null)), equalTo(false));
+    }
+
+    @Test
+    void entityCheckAllowsParkingWithoutCentroidForAdministrator() {
+        assertThat(administrator().canEditEntity(parkingWithParentRef(null)), equalTo(true));
+    }
+
+    @Test
+    void entityCheckStillAllowsParkingInArea() {
+        assertThat(parkAndRideEditor().canEditEntity(parkingWithParentRef(IN_AREA)), equalTo(true));
+        assertThat(parkAndRideEditor().canEditEntity(parkingWithParentRef(OUT_OF_AREA)), equalTo(false));
+    }
+
+    @Test
+    void deleteEntityNeedsManageAndAreaForParkAndRideEditor() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+
+        assertThat(service.canDeleteEntity(parking(IN_AREA)), equalTo(true));
+        assertThat(service.canDeleteEntity(parking(OUT_OF_AREA)), equalTo(false));
+        assertThat(service.canDeleteEntity(parking(null)), equalTo(false));
+    }
+
+    @Test
+    void deleteEntityDeniesAdministerWithoutAreaWhenNotAdministrator() {
+        assertThat(service(false, false, true).canDeleteEntity(parking(OUT_OF_AREA)), equalTo(false));
+    }
+
+    @Test
+    void deleteEntityKeepsAdministratorRuleWithoutGeography() {
+        FintrafficAuthorizationService service = administrator();
+
+        assertThat(service.canDeleteEntity(parking(OUT_OF_AREA)), equalTo(true));
+        assertThat(service.canDeleteEntity(parking(null)), equalTo(true));
+    }
+
+    @Test
+    void deleteEntityLeavesStopPlaceRuleUnchanged() {
+        FintrafficAuthorizationService service = service(false, false, false);
+
+        assertThat(service.canDeleteEntity(stopPlace(OUT_OF_AREA)), equalTo(false));
     }
 
     private static FintrafficAuthorizationService parkAndRideEditor() {

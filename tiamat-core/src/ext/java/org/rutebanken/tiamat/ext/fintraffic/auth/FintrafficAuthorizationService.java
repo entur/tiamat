@@ -140,24 +140,18 @@ public class FintrafficAuthorizationService implements AuthorizationService {
 
     /**
      * A user who may edit the parent stop place may edit the parking.
-     * Otherwise the parking point alone decides, and the user needs the parking permission.
-     * A parking with no point is never allowed through this second path.
+     * Otherwise the entity check on the parking decides, and its point alone is used.
      */
     private boolean canEditParking(Parking parking, StopPlace parent, boolean logAuthorizationCheck) {
-        return canEditEntity(parent, logAuthorizationCheck)
-                || (parking.getCentroid() != null && canEditEntity(parking, logAuthorizationCheck));
+        return canEditEntity(parent, logAuthorizationCheck) || canEditEntity(parking, logAuthorizationCheck);
     }
 
     /**
      * A user who may edit the parent stop place may delete the parking.
-     * Otherwise the user needs the parking manage permission, and the parking point must lie in
-     * the user's area. A parking with no point is never allowed through this second path.
+     * Otherwise the delete check on the parking decides.
      */
     private boolean canDeleteParking(Parking parking, StopPlace parent, boolean logAuthorizationCheck) {
-        return canEditEntity(parent, logAuthorizationCheck)
-                || (parking.getCentroid() != null
-                && trivoreAuthorizations.hasAccess(detectEntityType(parking), detectTransportMode(parking), MANAGE, logAuthorizationCheck)
-                && canEditEntity(parking.getCentroid(), logAuthorizationCheck));
+        return canEditEntity(parent, logAuthorizationCheck) || canDeleteEntity(parking, logAuthorizationCheck);
     }
 
     @Override
@@ -166,6 +160,13 @@ public class FintrafficAuthorizationService implements AuthorizationService {
     }
 
     private boolean canDeleteEntity(EntityStructure entity, boolean logAuthorizationCheck) {
+        if (entity instanceof Parking parking
+                && !trivoreAuthorizations.hasAccess(ENTITY_TYPE_ALL, TRANSPORT_MODE_ALL, ADMINISTER, logAuthorizationCheck)) {
+            // Without {entities} rights a parking needs the manage permission and a point in the user's area
+            return parking.getCentroid() != null
+                    && trivoreAuthorizations.hasAccess(detectEntityType(parking), detectTransportMode(parking), MANAGE, logAuthorizationCheck)
+                    && canEditEntity(parking.getCentroid(), logAuthorizationCheck);
+        }
         return trivoreAuthorizations.hasAccess(detectEntityType(entity), detectTransportMode(entity), ADMINISTER, logAuthorizationCheck);
     }
 
@@ -216,8 +217,10 @@ public class FintrafficAuthorizationService implements AuthorizationService {
 
         if (entity instanceof Zone_VersionStructure zone) {
             Point centroid = zone.getCentroid();
-            if (centroid == null && entity instanceof Site_VersionStructure site && site.getParentSiteRef() != null) {
-                // Parent entity was already geographically authorized — skip geographic check for this child
+            if (centroid == null && entity instanceof Site_VersionStructure site && site.getParentSiteRef() != null
+                    && !(entity instanceof Parking)) {
+                // Parent entity was already geographically authorized — skip geographic check for this child.
+                // A parking is excluded: its own point decides, because the parent may be outside the user's area.
                 return true;
             }
             if (centroid == null) {
