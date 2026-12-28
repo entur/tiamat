@@ -179,7 +179,7 @@ public class ParkingGraphQLFieldCoverageTest {
 
     @Test
     public void everyParkingFieldIsEitherInGraphQLSchemaOrKnowinglyNot() {
-        GraphQLObjectType outputType = CustomGraphQLTypes.createParkingObjectType(dummyValidBetweenObjectType());
+        GraphQLObjectType outputType = CustomGraphQLTypes.createParkingObjectType(dummyValidBetweenObjectType(), dummyEntityPermissionObjectType());
         GraphQLInputObjectType inputType = CustomGraphQLTypes.createParkingInputObjectType(dummyValidBetweenInputObjectType());
 
         Set<String> outputFieldNames = outputType.getFieldDefinitions().stream()
@@ -277,6 +277,13 @@ public class ParkingGraphQLFieldCoverageTest {
         return newObject()
                 .name("DummyValidBetween")
                 .field(f -> f.name("fromDate").type(GraphQLString))
+                .build();
+    }
+
+    private static GraphQLObjectType dummyEntityPermissionObjectType() {
+        return newObject()
+                .name("DummyEntityPermissions")
+                .field(f -> f.name("canEdit").type(GraphQLString))
                 .build();
     }
 

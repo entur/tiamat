@@ -308,7 +308,7 @@ public class ParkingVersionedSaverServiceTest extends TiamatIntegrationTest {
     }
 
     /**
-     * Regression cover for resolveParentStopPlace, which is the only thing preventing a parking
+     * Regression cover for verifyParentIsStopPlace, which is the only thing preventing a parking
      * from being saved with a parent site ref that does not resolve.
      */
     @Test

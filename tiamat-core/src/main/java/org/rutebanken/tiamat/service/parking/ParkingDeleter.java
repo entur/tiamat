@@ -47,7 +47,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -79,6 +78,19 @@ public class ParkingDeleter {
         this.referenceResolver = referenceResolver;
     }
 
+    /**
+     * Deletes every version of a parking.
+     * <p>
+     * Each version must have a parent site ref that resolves to a stop place. The method then
+     * checks that the user can edit every version of the parking. When a version fails a check,
+     * the method deletes nothing. After the transaction commits, listeners receive a delete
+     * event for the latest version.
+     *
+     * @param parkingId the NeTEx id of the parking
+     * @return {@code true} when the versions are deleted
+     * @throws IllegalArgumentException when no parking has the id, or when a version has no
+     *         parent site ref or its parent is not a stop place
+     */
     @Transactional
     public boolean deleteParking(String parkingId) {
 
@@ -94,15 +106,15 @@ public class ParkingDeleter {
         for(Parking parking : parkings) {
             if(parking.getParentSiteRef() != null) {
                 DataManagedObjectStructure resolved = referenceResolver.resolve(parking.getParentSiteRef());
-                if(resolved instanceof StopPlace) {
-                    authorizationService.verifyCanEditEntities( Arrays.asList(resolved));
-                } else {
+                if(!(resolved instanceof StopPlace)) {
                     throw new IllegalArgumentException("Parking does not have a parent site ref that points to a stop place. " + parking);
                 }
             } else {
                 throw new IllegalArgumentException("Parking does not have a parent site ref. Cannot check permission. " + parking);
             }
         }
+
+        authorizationService.verifyCanEditEntities(parkings);
 
         parkingRepository.deleteAll(parkings);
         notifyDeleted(parkings);
