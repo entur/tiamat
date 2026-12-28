@@ -31,7 +31,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Parking authorization hooks of {@link FintrafficAuthorizationService}.
+ * Parking rules of the entity checks in {@link FintrafficAuthorizationService}.
  * The municipality "091" covers the square from (2,2) to (3,3).
  */
 class FintrafficParkingAuthorizationTest {
@@ -173,11 +173,10 @@ class FintrafficParkingAuthorizationTest {
     @Test
     void parkAndRideEditorEditsParkingInArea() {
         FintrafficAuthorizationService service = parkAndRideEditor();
-        StopPlace parent = stopPlace(OUT_OF_AREA);
         Parking parking = parking(IN_AREA);
 
-        assertThat(service.canEditParking(parking, parent), equalTo(true));
-        assertDoesNotThrow(() -> service.verifyCanEditParking(parking, parent));
+        assertThat(service.canEditEntity(parking), equalTo(true));
+        assertDoesNotThrow(() -> service.verifyCanEditEntities(List.of(parking)));
     }
 
     @Test
@@ -186,93 +185,79 @@ class FintrafficParkingAuthorizationTest {
         Parking newParking = new Parking();
         newParking.setCentroid(IN_AREA);
 
-        assertThat(service.canEditParking(newParking, stopPlace(OUT_OF_AREA)), equalTo(true));
+        assertThat(service.canEditEntity(newParking), equalTo(true));
     }
 
     @Test
     void parkAndRideEditorCannotEditParkingOutOfArea() {
         FintrafficAuthorizationService service = parkAndRideEditor();
-        StopPlace parent = stopPlace(IN_AREA);
         Parking parking = parking(OUT_OF_AREA);
 
-        assertThat(service.canEditParking(parking, parent), equalTo(false));
-        assertThrows(AccessDeniedException.class, () -> service.verifyCanEditParking(parking, parent));
+        assertThat(service.canEditEntity(parking), equalTo(false));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanEditEntities(List.of(parking)));
     }
 
     @Test
     void parkAndRideEditorMovesParkingWithinArea() {
         FintrafficAuthorizationService service = parkAndRideEditor();
-        StopPlace parent = stopPlace(OUT_OF_AREA);
 
-        assertThat(service.canEditParking(parking(point(2.2, 2.2)), parent), equalTo(true));
-        assertThat(service.canEditParking(parking(point(2.8, 2.8)), parent), equalTo(true));
+        assertThat(service.canEditEntity(parking(point(2.2, 2.2))), equalTo(true));
+        assertThat(service.canEditEntity(parking(point(2.8, 2.8))), equalTo(true));
     }
 
     @Test
     void parkAndRideEditorCannotMoveParkingOutOfArea() {
         FintrafficAuthorizationService service = parkAndRideEditor();
 
-        assertThat(service.canEditParking(parking(OUT_OF_AREA), stopPlace(IN_AREA)), equalTo(false));
+        assertThat(service.canEditEntity(parking(OUT_OF_AREA)), equalTo(false));
     }
 
     @Test
     void parkAndRideEditorDeletesParkingInAreaWithManageOnly() {
         FintrafficAuthorizationService service = parkAndRideEditor();
-        StopPlace parent = stopPlace(OUT_OF_AREA);
         Parking parking = parking(IN_AREA);
 
-        assertThat(service.canDeleteParking(parking, parent), equalTo(true));
-        assertDoesNotThrow(() -> service.verifyCanDeleteParking(parking, parent));
+        assertThat(service.canDeleteEntity(parking), equalTo(true));
+        assertDoesNotThrow(() -> service.verifyCanDeleteEntities(List.of(parking)));
     }
 
     @Test
     void parkAndRideEditorCannotDeleteParkingOutOfArea() {
         FintrafficAuthorizationService service = parkAndRideEditor();
-        StopPlace parent = stopPlace(IN_AREA);
         Parking parking = parking(OUT_OF_AREA);
 
-        assertThat(service.canDeleteParking(parking, parent), equalTo(false));
-        assertThrows(AccessDeniedException.class, () -> service.verifyCanDeleteParking(parking, parent));
+        assertThat(service.canDeleteEntity(parking), equalTo(false));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanDeleteEntities(List.of(parking)));
     }
 
     @Test
     void administerAloneDoesNotDeleteParkingOutOfArea() {
         FintrafficAuthorizationService service = service(false, false, true);
 
-        assertThat(service.canDeleteParking(parking(OUT_OF_AREA), stopPlace(IN_AREA)), equalTo(false));
+        assertThat(service.canDeleteEntity(parking(OUT_OF_AREA)), equalTo(false));
     }
 
     @Test
-    void parkingWithoutCentroidNeedsParentRights() {
-        Parking parking = parking(null);
-        parking.setParentSiteRef(new org.rutebanken.tiamat.model.SiteRefStructure("FSR:StopPlace:1"));
-        StopPlace parent = stopPlace(IN_AREA);
-
+    void parkAndRideEditorIsDeniedParkingWithoutCentroid() {
+        Parking parking = parkingWithParentRef(null);
         FintrafficAuthorizationService parkAndRide = parkAndRideEditor();
-        assertThat(parkAndRide.canEditParking(parking, parent), equalTo(false));
-        assertThat(parkAndRide.canDeleteParking(parking, parent), equalTo(false));
-        assertThrows(AccessDeniedException.class, () -> parkAndRide.verifyCanEditParking(parking, parent));
-        assertThrows(AccessDeniedException.class, () -> parkAndRide.verifyCanDeleteParking(parking, parent));
+
+        assertThat(parkAndRide.canEditEntity(parking), equalTo(false));
+        assertThat(parkAndRide.canDeleteEntity(parking), equalTo(false));
+        assertThrows(AccessDeniedException.class, () -> parkAndRide.verifyCanEditEntities(List.of(parking)));
+        assertThrows(AccessDeniedException.class, () -> parkAndRide.verifyCanDeleteEntities(List.of(parking)));
     }
 
     @Test
-    void stopPlaceEditorKeepsParentRulesForParkingWithoutCentroid() {
-        Parking parking = parking(null);
-        StopPlace parent = stopPlace(IN_AREA);
+    void stopPlaceEditorWithoutParkingRightsIsDeniedOnParking() {
         FintrafficAuthorizationService service = stopPlaceEditor();
+        Parking parking = parkingWithParentRef(IN_AREA);
 
-        assertThat(service.canEditParking(parking, parent), equalTo(true));
-        assertThat(service.canDeleteParking(parking, parent), equalTo(true));
-    }
-
-    @Test
-    void stopPlaceEditorEditsParkingOutsideAreaThroughParent() {
-        FintrafficAuthorizationService service = stopPlaceEditor();
-        StopPlace parent = stopPlace(IN_AREA);
-        Parking parking = parking(OUT_OF_AREA);
-
-        assertThat(service.canEditParking(parking, parent), equalTo(true));
-        assertThat(service.canDeleteParking(parking, parent), equalTo(true));
+        assertThat(service.canEditEntity(stopPlace(IN_AREA)), equalTo(true));
+        assertThat(service.canEditEntity(parking), equalTo(false));
+        assertThat(service.canDeleteEntity(parking), equalTo(false));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanEditEntities(List.of(parking)));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanDeleteEntities(List.of(parking)));
     }
 
     @Test
@@ -285,10 +270,19 @@ class FintrafficParkingAuthorizationTest {
     @Test
     void userWithoutParkingPermissionCannotEditOrDeleteParking() {
         FintrafficAuthorizationService service = service(false, false, false);
-        StopPlace parent = stopPlace(IN_AREA);
         Parking parking = parking(IN_AREA);
 
-        assertThat(service.canEditParking(parking, parent), equalTo(false));
-        assertThat(service.canDeleteParking(parking, parent), equalTo(false));
+        assertThat(service.canEditEntity(parking), equalTo(false));
+        assertThat(service.canDeleteEntity(parking), equalTo(false));
+    }
+
+    @Test
+    void parkingInAreaIsAllowedWhenParentStopPlaceIsOutsideArea() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+        Parking parking = parkingWithParentRef(IN_AREA);
+
+        assertThat(service.canEditEntity(stopPlace(OUT_OF_AREA)), equalTo(false));
+        assertThat(service.canEditEntity(parking), equalTo(true));
+        assertThat(service.canDeleteEntity(parking), equalTo(true));
     }
 }

@@ -115,46 +115,6 @@ public class FintrafficAuthorizationService implements AuthorizationService {
     }
 
     @Override
-    public void verifyCanEditParking(Parking parking, StopPlace parent) {
-        if (!canEditParking(parking, parent, true)) {
-            throw new AccessDeniedException("current user is not allowed to edit the parking");
-        }
-    }
-
-    @Override
-    public void verifyCanDeleteParking(Parking parking, StopPlace parent) {
-        if (!canDeleteParking(parking, parent, true)) {
-            throw new AccessDeniedException("current user is not allowed to delete the parking");
-        }
-    }
-
-    @Override
-    public boolean canEditParking(Parking parking, StopPlace parent) {
-        return canEditParking(parking, parent, false);
-    }
-
-    @Override
-    public boolean canDeleteParking(Parking parking, StopPlace parent) {
-        return canDeleteParking(parking, parent, false);
-    }
-
-    /**
-     * A user who may edit the parent stop place may edit the parking.
-     * Otherwise the entity check on the parking decides. That check uses the parking point alone.
-     */
-    private boolean canEditParking(Parking parking, StopPlace parent, boolean logAuthorizationCheck) {
-        return canEditEntity(parent, logAuthorizationCheck) || canEditEntity(parking, logAuthorizationCheck);
-    }
-
-    /**
-     * A user who may edit the parent stop place may delete the parking.
-     * Otherwise the delete check on the parking decides.
-     */
-    private boolean canDeleteParking(Parking parking, StopPlace parent, boolean logAuthorizationCheck) {
-        return canEditEntity(parent, logAuthorizationCheck) || canDeleteEntity(parking, logAuthorizationCheck);
-    }
-
-    @Override
     public boolean canDeleteEntity(EntityStructure entity) {
         return this.canDeleteEntity(entity, false);
     }
