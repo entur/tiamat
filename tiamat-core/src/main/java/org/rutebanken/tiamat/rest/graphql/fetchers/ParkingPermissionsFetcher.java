@@ -16,7 +16,9 @@ import org.springframework.stereotype.Component;
  * Resolves the {@code permissions} field of a parking.
  * It reads the latest version of the parking and checks that its parent is a stop place.
  * It asks the authorization service about the parking itself.
- * The delete permission follows the edit permission, because deleting a parking needs the edit right.
+ * The delete permission needs the edit permission on every version of the parking.
+ * The parking deleter runs the same check on every version.
+ * The edit permission uses the latest version only.
  * A parking without a parent stop place gets no permissions.
  */
 @Component
@@ -48,9 +50,15 @@ public class ParkingPermissionsFetcher implements DataFetcher<EntityPermissions>
         }
 
         boolean canEdit = authorizationService.canEditEntity(parking);
+        boolean canDelete = canEdit && canEditEveryVersion(parking.getNetexId());
         return new EntityPermissions.Builder()
                 .canEdit(canEdit)
-                .canDelete(canEdit)
+                .canDelete(canDelete)
                 .build();
+    }
+
+    private boolean canEditEveryVersion(String netexId) {
+        return parkingRepository.findByNetexId(netexId).stream()
+                .allMatch(authorizationService::canEditEntity);
     }
 }
