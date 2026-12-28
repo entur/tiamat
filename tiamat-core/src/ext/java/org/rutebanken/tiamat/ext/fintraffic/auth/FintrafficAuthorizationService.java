@@ -171,7 +171,7 @@ public class FintrafficAuthorizationService implements AuthorizationService {
     }
 
     /**
-     * Check that the user may edit every child stop place and every quay of a stop place.
+     * Returns true when the user may edit every child stop place and every quay of the stop place.
      */
     private boolean canEditNestedEntities(StopPlace stop, boolean logAuthorizationCheck) {
         return stop.getChildren().stream().allMatch(e -> canEditEntity(e, logAuthorizationCheck))
