@@ -236,12 +236,14 @@ public class StreamingPublicationDelivery {
 
 
         logger.info("Preparing scrollable iterators");
-        prepareStopPlaces(exportParams, stopPlacePrimaryIds, mappedStopPlaceCount, netexSiteFrame, entitiesEvictor);
+        // Zones are prepared first, so stop places can drop references to zone versions the export does not hold.
+        final Set<String> exportedZoneKeys = new HashSet<>();
+        prepareTariffZones(exportParams, exportedStopPlaceIds, mappedTariffZonesCount, netexSiteFrame, entitiesEvictor, exportedZoneKeys);
+        prepareFareZones(exportParams,exportedStopPlaceIds,mappedFareZonesCount,mappedGroupOfTariffZonesCount,netexSiteFrame,netexFareFrame,entitiesEvictor, exportedZoneKeys);
+        prepareStopPlaces(exportParams, stopPlacePrimaryIds, mappedStopPlaceCount, netexSiteFrame, entitiesEvictor, exportedZoneKeys);
         prepareTopographicPlaces(exportParams, exportedStopPlaceIds, mappedTopographicPlacesCount, netexSiteFrame, entitiesEvictor);
-        prepareTariffZones(exportParams, exportedStopPlaceIds, mappedTariffZonesCount, netexSiteFrame, entitiesEvictor);
         prepareParkings(exportParams, exportedStopPlaceIds, mappedParkingCount, netexSiteFrame, entitiesEvictor);
         prepareGroupOfStopPlaces(exportParams, stopPlacePrimaryIds, mappedGroupOfStopPlacesCount, netexSiteFrame,netexResourceFrame, entitiesEvictor);
-        prepareFareZones(exportParams,exportedStopPlaceIds,mappedFareZonesCount,mappedGroupOfTariffZonesCount,netexSiteFrame,netexFareFrame,entitiesEvictor);
         prepareScheduledStopPoints(stopPlacePrimaryIds, netexServiceFrame);
 
 
@@ -274,7 +276,7 @@ public class StreamingPublicationDelivery {
 
     }
 
-    private void prepareFareZones(ExportParams exportParams,Set<Long> stopPlacePrimaryIds, AtomicInteger mappedFareZonesCount, AtomicInteger mappedGroupOfTariffZonesCount, SiteFrame netexSiteFrame, org.entur.netex2.model.FareFrame netexFareFrame, EntitiesEvictor evictor) {
+    private void prepareFareZones(ExportParams exportParams,Set<Long> stopPlacePrimaryIds, AtomicInteger mappedFareZonesCount, AtomicInteger mappedGroupOfTariffZonesCount, SiteFrame netexSiteFrame, org.entur.netex2.model.FareFrame netexFareFrame, EntitiesEvictor evictor, Set<String> exportedZoneKeys) {
 
         boolean exportGroupOfTariffZones = false;
 
@@ -304,6 +306,7 @@ public class StreamingPublicationDelivery {
             final org.rutebanken.tiamat.model.FareZone fareZone = fareZoneIterator.next();
             final FareZone netexFareZone = netexMapper.mapToNetexModel(fareZone, exportParams.isExportMultiSurface());
             netexFareZones.add(netexFareZone);
+            exportedZoneKeys.add(NetexReferenceRemovingIterator.zoneKey(netexFareZone.getId(), netexFareZone.getVersion()));
             mappedFareZonesCount.incrementAndGet();
 
         }
@@ -317,7 +320,7 @@ public class StreamingPublicationDelivery {
         }
     }
 
-    private void prepareTariffZones(ExportParams exportParams, Set<Long> stopPlacePrimaryIds, AtomicInteger mappedTariffZonesCount, SiteFrame netexSiteFrame, EntitiesEvictor evicter) {
+    private void prepareTariffZones(ExportParams exportParams, Set<Long> stopPlacePrimaryIds, AtomicInteger mappedTariffZonesCount, SiteFrame netexSiteFrame, EntitiesEvictor evicter, Set<String> exportedZoneKeys) {
 
 
         Iterator<org.rutebanken.tiamat.model.TariffZone> tariffZoneIterator;
@@ -337,6 +340,7 @@ public class StreamingPublicationDelivery {
         List<JAXBElement<? extends Zone_VersionStructure>> netexTariffZones = new ArrayList<>();
         while (tariffZoneIterator.hasNext()) {
             final TariffZone tariffZone = netexMapper.mapToNetexModel(tariffZoneIterator.next(), exportParams.isExportMultiSurface());
+            exportedZoneKeys.add(NetexReferenceRemovingIterator.zoneKey(tariffZone.getId(), tariffZone.getVersion()));
             final JAXBElement<TariffZone> tariffZoneJAXBElement = new ObjectFactory().createTariffZone(tariffZone);
             netexTariffZones.add(tariffZoneJAXBElement);
             mappedTariffZonesCount.incrementAndGet();
@@ -392,7 +396,7 @@ public class StreamingPublicationDelivery {
         }
     }
 
-    private void prepareStopPlaces(ExportParams exportParams, Set<Long> stopPlacePrimaryIds, AtomicInteger mappedStopPlaceCount, SiteFrame netexSiteFrame, EntitiesEvictor evicter) {
+    private void prepareStopPlaces(ExportParams exportParams, Set<Long> stopPlacePrimaryIds, AtomicInteger mappedStopPlaceCount, SiteFrame netexSiteFrame, EntitiesEvictor evicter, Set<String> exportedZoneKeys) {
         // Override lists with custom iterator to be able to scroll database results on the fly.
         if (!stopPlacePrimaryIds.isEmpty()) {
             logger.info("There are stop places to export");
@@ -409,7 +413,7 @@ public class StreamingPublicationDelivery {
             List<StopPlace> stopPlaces = new ArrayList<>() {
                 @Override
                 public Iterator<StopPlace> iterator() {
-                    return new NetexReferenceRemovingIterator(netexMappingIterator, exportParams);
+                    return new NetexReferenceRemovingIterator(netexMappingIterator, exportParams, exportedZoneKeys);
                 }
             };
             setField(StopPlacesInFrame_RelStructure.class, "stopPlace", stopPlacesInFrame_relStructure, stopPlaces);

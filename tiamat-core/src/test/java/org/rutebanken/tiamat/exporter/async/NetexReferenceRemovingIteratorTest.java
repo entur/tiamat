@@ -22,10 +22,12 @@ import org.entur.netex2.model.StopPlace;
 import org.entur.netex2.model.TariffZoneRef;
 import org.entur.netex2.model.TariffZoneRefs_RelStructure;
 import org.entur.netex2.model.TopographicPlaceRefStructure;
+import org.entur.netex2.model.ZoneRefStructure;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -65,7 +67,7 @@ public class NetexReferenceRemovingIteratorTest {
                 .setFareZoneExportMode(ExportParams.ExportMode.NONE)
                 .build();
 
-        NetexReferenceRemovingIterator netexReferenceRemovingIterator = new NetexReferenceRemovingIterator(stopPlaces.iterator(), exportParams);
+        NetexReferenceRemovingIterator netexReferenceRemovingIterator = new NetexReferenceRemovingIterator(stopPlaces.iterator(), exportParams, Set.of());
 
 
         StopPlace actual = netexReferenceRemovingIterator.next();
@@ -106,7 +108,8 @@ public class NetexReferenceRemovingIteratorTest {
                 .setTariffZoneExportMode(ExportParams.ExportMode.RELEVANT)
                 .build();
 
-        NetexReferenceRemovingIterator netexReferenceRemovingIterator = new NetexReferenceRemovingIterator(stopPlaces.iterator(), exportParams);
+        NetexReferenceRemovingIterator netexReferenceRemovingIterator = new NetexReferenceRemovingIterator(stopPlaces.iterator(), exportParams,
+                Set.of(NetexReferenceRemovingIterator.zoneKey("ref", "version")));
 
         StopPlace actual = netexReferenceRemovingIterator.next();
 
@@ -117,4 +120,33 @@ public class NetexReferenceRemovingIteratorTest {
         assertThat(actual.getTopographicPlaceRef().getVersion()).as("topographic place ref version").isEqualTo("version");
     }
 
+    @Test
+    public void removesVersionOfZoneNotInExport() {
+        StopPlace stopPlace = new StopPlace()
+                .withTariffZones(
+                        new TariffZoneRefs_RelStructure()
+                                .withTariffZoneRef(
+                                        new ObjectFactory().createTariffZoneRef(
+                                                new TariffZoneRef()
+                                                        .withRef("INN:FareZone:7")
+                                                        .withVersion("24")),
+                                        new ObjectFactory().createTariffZoneRef(
+                                                new TariffZoneRef()
+                                                        .withRef("INN:FareZone:8")
+                                                        .withVersion("26"))));
+
+        ExportParams exportParams = ExportParams.newExportParamsBuilder()
+                .setTariffZoneExportMode(ExportParams.ExportMode.RELEVANT)
+                .setFareZoneExportMode(ExportParams.ExportMode.RELEVANT)
+                .build();
+
+        StopPlace actual = new NetexReferenceRemovingIterator(List.of(stopPlace).iterator(), exportParams,
+                Set.of(NetexReferenceRemovingIterator.zoneKey("INN:FareZone:8", "26"))).next();
+
+        List<? extends ZoneRefStructure> refs = actual.getTariffZones().getTariffZoneRef().stream()
+                .map(JAXBElement::getValue)
+                .toList();
+        assertThat(refs.getFirst().getVersion()).as("version not in export").isNull();
+        assertThat(refs.getLast().getVersion()).as("version in export").isEqualTo("26");
+    }
 }

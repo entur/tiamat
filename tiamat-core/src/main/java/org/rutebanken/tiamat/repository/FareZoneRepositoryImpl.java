@@ -212,7 +212,11 @@ public class FareZoneRepositoryImpl implements FareZoneRepositoryCustom {
                 "                        AND cast(fz1.version AS text) = sptz.version                           " +
                 "                    )                                   " +
                 "                    OR (" +
-                "                        sptz.version IS NULL                          " +
+                "                        (sptz.version IS NULL" +
+                "                            OR NOT EXISTS (" +
+                "                                SELECT 1 FROM fare_zone fz3" +
+                "                                WHERE fz3.netex_id = sptz.ref" +
+                "                                AND cast(fz3.version AS text) = sptz.version))" +
                 "                        AND fz1.version = (" +
                 "                            SELECT" +
                 "                                MAX(fz2.version)                          " +
@@ -220,7 +224,8 @@ public class FareZoneRepositoryImpl implements FareZoneRepositoryCustom {
                 "                            fare_zone fz2                          " +
                 "                        WHERE" +
                 "                            fz2.netex_id = fz1.netex_id                                                         " +
-                "                            AND fz2.from_date < NOW()                                   " +
+                "                            AND (fz2.from_date IS NULL OR fz2.from_date < NOW())" +
+                "                            AND (fz2.to_date IS NULL OR fz2.to_date > NOW())" +
                 "                    )                       " +
                 "                )                 " +
                 "            )           " +

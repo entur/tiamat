@@ -25,6 +25,7 @@ import org.rutebanken.tiamat.TiamatIntegrationTest;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.exporter.params.StopPlaceSearch;
 import org.rutebanken.tiamat.model.EmbeddableMultilingualString;
+import org.rutebanken.tiamat.model.FareZone;
 import org.rutebanken.tiamat.model.Quay;
 import org.rutebanken.tiamat.model.VehicleModeEnumeration;
 import org.rutebanken.tiamat.model.GroupOfStopPlaces;
@@ -607,6 +608,65 @@ public class StreamingPublicationDeliveryIntegrationTest extends TiamatIntegrati
                 .contains("<ParkingPaymentProcess>free</ParkingPaymentProcess>")
                 .contains("<ParkingUserTypes>allUsers</ParkingUserTypes>");
         validate(xml);
+    }
+
+    @Test
+    public void exportsCurrentFareZoneWhenReferencedVersionIsGone() throws Exception {
+        saveFareZone7(26L, new ValidBetween(Instant.now().minus(1, ChronoUnit.DAYS), null));
+        assertDeletedFareZoneVersionIsReplacedBy("26");
+    }
+
+    @Test
+    public void exportsCurrentFareZoneWithoutStartDateWhenReferencedVersionIsGone() throws Exception {
+        saveFareZone7(26L, null);
+        assertDeletedFareZoneVersionIsReplacedBy("26");
+    }
+
+    @Test
+    public void doesNotReplaceDeletedFareZoneVersionWithExpiredVersion() throws Exception {
+        saveFareZone7(25L, new ValidBetween(Instant.now().minus(2, ChronoUnit.DAYS), null));
+        saveFareZone7(26L, new ValidBetween(null, Instant.now().minus(1, ChronoUnit.DAYS)));
+        String xml = assertDeletedFareZoneVersionIsReplacedBy("25");
+        assertThat(xml).doesNotContainPattern("<FareZone [^>]*version=\"26\"");
+    }
+
+    private void saveFareZone7(long version, ValidBetween validBetween) {
+        FareZone fareZone = new FareZone();
+        fareZone.setNetexId("INN:FareZone:7");
+        fareZone.setVersion(version);
+        fareZone.setName(new EmbeddableMultilingualString("Zone 7"));
+        fareZone.setValidBetween(validBetween);
+        fareZoneRepository.save(fareZone);
+    }
+
+    private String assertDeletedFareZoneVersionIsReplacedBy(String expectedVersion) throws Exception {
+        StopPlace stopPlace = new StopPlace(new EmbeddableMultilingualString("Stop referring to a deleted fare zone version"));
+        stopPlace.getTariffZones().add(new TariffZoneRef("INN:FareZone:7", "24"));
+        stopPlaceRepository.save(stopPlace);
+        stopPlaceRepository.flush();
+        fareZoneRepository.flush();
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        streamingPublicationDelivery.stream(
+                ExportParams.newExportParamsBuilder()
+                        .setStopPlaceSearch(StopPlaceSearch.newStopPlaceSearchBuilder()
+                                .setVersionValidity(ExportParams.VersionValidity.CURRENT_FUTURE)
+                                .build())
+                        .setTopographicPlaceExportMode(ExportParams.ExportMode.NONE)
+                        .setTariffZoneExportMode(ExportParams.ExportMode.RELEVANT)
+                        .setFareZoneExportMode(ExportParams.ExportMode.RELEVANT)
+                        .build(),
+                out);
+        String xml = out.toString();
+
+        assertThat(xml)
+                .as("the current version of the zone takes the place of the deleted one")
+                .containsPattern("<FareZone [^>]*id=\"INN:FareZone:7\"")
+                .containsPattern("<FareZone [^>]*version=\"" + expectedVersion + "\"")
+                .containsPattern("<TariffZoneRef ref=\"INN:FareZone:7\"/>")
+                .doesNotContain("version=\"24\"");
+        validate(xml);
+        return xml;
     }
 
     private String exportAll() throws Exception {
