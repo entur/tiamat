@@ -1,0 +1,224 @@
+package org.rutebanken.tiamat.ext.fintraffic.auth;
+
+import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.LinearRing;
+import org.locationtech.jts.geom.MultiPolygon;
+import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.Polygon;
+import org.rutebanken.tiamat.exporter.params.TopographicPlaceSearch;
+import org.rutebanken.tiamat.model.Parking;
+import org.rutebanken.tiamat.model.PrivateCodeStructure;
+import org.rutebanken.tiamat.model.StopPlace;
+import org.rutebanken.tiamat.model.TopographicPlace;
+import org.rutebanken.tiamat.model.TopographicPlaceTypeEnumeration;
+import org.rutebanken.tiamat.model.VehicleModeEnumeration;
+import org.rutebanken.tiamat.repository.TopographicPlaceRepository;
+import org.springframework.security.access.AccessDeniedException;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * Parking authorization hooks of {@link FintrafficAuthorizationService}.
+ * The municipality "091" covers the square from (2,2) to (3,3).
+ */
+class FintrafficParkingAuthorizationTest {
+
+    private static final GeometryFactory FACTORY = new GeometryFactory();
+
+    private static final Point IN_AREA = point(2.5, 2.5);
+    private static final Point OUT_OF_AREA = point(0.5, 0.5);
+
+    private static Point point(double x, double y) {
+        return FACTORY.createPoint(new Coordinate(x, y));
+    }
+
+    private static Parking parking(Point centroid) {
+        Parking parking = new Parking();
+        parking.setNetexId("FSR:Parking:1");
+        parking.setCentroid(centroid);
+        return parking;
+    }
+
+    private static StopPlace stopPlace(Point centroid) {
+        StopPlace stopPlace = new StopPlace();
+        stopPlace.setNetexId("FSR:StopPlace:1");
+        stopPlace.setTransportMode(VehicleModeEnumeration.BUS);
+        stopPlace.setCentroid(centroid);
+        return stopPlace;
+    }
+
+    /**
+     * @param stopPlaceManage    the user holds StopPlace:BUS:manage
+     * @param parkingManage      the user holds Parking:{all}:manage
+     * @param parkingAdminister  the user holds Parking:{all}:administer
+     */
+    private static FintrafficAuthorizationService service(boolean stopPlaceManage,
+                                                          boolean parkingManage,
+                                                          boolean parkingAdminister) {
+        TopographicPlaceRepository repository = mock(TopographicPlaceRepository.class);
+        TrivoreAuthorizations authorizations = mock(TrivoreAuthorizations.class);
+
+        TopographicPlace municipality = new TopographicPlace();
+        LinearRing ring = FACTORY.createLinearRing(new Coordinate[]{
+                new Coordinate(2, 2), new Coordinate(3, 2), new Coordinate(3, 3),
+                new Coordinate(2, 3), new Coordinate(2, 2)});
+        municipality.setMultiSurface(new MultiPolygon(new Polygon[]{new Polygon(ring, null, FACTORY)}, FACTORY));
+        municipality.setTopographicPlaceType(TopographicPlaceTypeEnumeration.MUNICIPALITY);
+        municipality.setPrivateCode(new PrivateCodeStructure("091", "type"));
+        when(repository.findTopographicPlace(any(TopographicPlaceSearch.class))).thenReturn(List.of(municipality));
+        when(authorizations.getAccessibleMunicipalityCodes()).thenReturn(Set.of("091"));
+        when(authorizations.getAccessibleCodespaces()).thenReturn(Set.of());
+
+        when(authorizations.hasAccess(eq("StopPlace"), eq("BUS"), eq(TrivorePermission.MANAGE), anyBoolean()))
+                .thenReturn(stopPlaceManage);
+        when(authorizations.hasAccess(eq("Parking"), eq("{all}"), eq(TrivorePermission.MANAGE), anyBoolean()))
+                .thenReturn(parkingManage);
+        when(authorizations.hasAccess(eq("Parking"), eq("{all}"), eq(TrivorePermission.ADMINISTER), anyBoolean()))
+                .thenReturn(parkingAdminister);
+
+        return new FintrafficAuthorizationService(authorizations, repository, false, true, false);
+    }
+
+    private static FintrafficAuthorizationService parkAndRideEditor() {
+        return service(false, true, false);
+    }
+
+    private static FintrafficAuthorizationService stopPlaceEditor() {
+        return service(true, false, false);
+    }
+
+    @Test
+    void parkAndRideEditorEditsParkingInArea() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+        StopPlace parent = stopPlace(OUT_OF_AREA);
+        Parking parking = parking(IN_AREA);
+
+        assertThat(service.canEditParking(parking, parent), equalTo(true));
+        assertDoesNotThrow(() -> service.verifyCanEditParking(parking, parent));
+    }
+
+    @Test
+    void parkAndRideEditorCreatesParkingInArea() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+        Parking newParking = new Parking();
+        newParking.setCentroid(IN_AREA);
+
+        assertThat(service.canEditParking(newParking, stopPlace(OUT_OF_AREA)), equalTo(true));
+    }
+
+    @Test
+    void parkAndRideEditorCannotEditParkingOutOfArea() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+        StopPlace parent = stopPlace(IN_AREA);
+        Parking parking = parking(OUT_OF_AREA);
+
+        assertThat(service.canEditParking(parking, parent), equalTo(false));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanEditParking(parking, parent));
+    }
+
+    @Test
+    void parkAndRideEditorMovesParkingWithinArea() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+        StopPlace parent = stopPlace(OUT_OF_AREA);
+
+        assertThat(service.canEditParking(parking(point(2.2, 2.2)), parent), equalTo(true));
+        assertThat(service.canEditParking(parking(point(2.8, 2.8)), parent), equalTo(true));
+    }
+
+    @Test
+    void parkAndRideEditorCannotMoveParkingOutOfArea() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+
+        assertThat(service.canEditParking(parking(OUT_OF_AREA), stopPlace(IN_AREA)), equalTo(false));
+    }
+
+    @Test
+    void parkAndRideEditorDeletesParkingInAreaWithManageOnly() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+        StopPlace parent = stopPlace(OUT_OF_AREA);
+        Parking parking = parking(IN_AREA);
+
+        assertThat(service.canDeleteParking(parking, parent), equalTo(true));
+        assertDoesNotThrow(() -> service.verifyCanDeleteParking(parking, parent));
+    }
+
+    @Test
+    void parkAndRideEditorCannotDeleteParkingOutOfArea() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+        StopPlace parent = stopPlace(IN_AREA);
+        Parking parking = parking(OUT_OF_AREA);
+
+        assertThat(service.canDeleteParking(parking, parent), equalTo(false));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanDeleteParking(parking, parent));
+    }
+
+    @Test
+    void administerAloneDoesNotDeleteParkingOutOfArea() {
+        FintrafficAuthorizationService service = service(false, false, true);
+
+        assertThat(service.canDeleteParking(parking(OUT_OF_AREA), stopPlace(IN_AREA)), equalTo(false));
+    }
+
+    @Test
+    void parkingWithoutCentroidNeedsParentRights() {
+        Parking parking = parking(null);
+        parking.setParentSiteRef(new org.rutebanken.tiamat.model.SiteRefStructure("FSR:StopPlace:1"));
+        StopPlace parent = stopPlace(IN_AREA);
+
+        FintrafficAuthorizationService parkAndRide = parkAndRideEditor();
+        assertThat(parkAndRide.canEditParking(parking, parent), equalTo(false));
+        assertThat(parkAndRide.canDeleteParking(parking, parent), equalTo(false));
+        assertThrows(AccessDeniedException.class, () -> parkAndRide.verifyCanEditParking(parking, parent));
+        assertThrows(AccessDeniedException.class, () -> parkAndRide.verifyCanDeleteParking(parking, parent));
+    }
+
+    @Test
+    void stopPlaceEditorKeepsParentRulesForParkingWithoutCentroid() {
+        Parking parking = parking(null);
+        StopPlace parent = stopPlace(IN_AREA);
+        FintrafficAuthorizationService service = stopPlaceEditor();
+
+        assertThat(service.canEditParking(parking, parent), equalTo(true));
+        assertThat(service.canDeleteParking(parking, parent), equalTo(true));
+    }
+
+    @Test
+    void stopPlaceEditorEditsParkingOutsideAreaThroughParent() {
+        FintrafficAuthorizationService service = stopPlaceEditor();
+        StopPlace parent = stopPlace(IN_AREA);
+        Parking parking = parking(OUT_OF_AREA);
+
+        assertThat(service.canEditParking(parking, parent), equalTo(true));
+        assertThat(service.canDeleteParking(parking, parent), equalTo(true));
+    }
+
+    @Test
+    void parkAndRideEditorCannotEditStopPlace() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+
+        assertThat(service.canEditEntity(stopPlace(IN_AREA)), equalTo(false));
+    }
+
+    @Test
+    void userWithoutParkingPermissionCannotEditOrDeleteParking() {
+        FintrafficAuthorizationService service = service(false, false, false);
+        StopPlace parent = stopPlace(IN_AREA);
+        Parking parking = parking(IN_AREA);
+
+        assertThat(service.canEditParking(parking, parent), equalTo(false));
+        assertThat(service.canDeleteParking(parking, parent), equalTo(false));
+    }
+}

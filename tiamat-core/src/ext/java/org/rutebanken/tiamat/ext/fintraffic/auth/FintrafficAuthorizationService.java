@@ -10,6 +10,7 @@ import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.exporter.params.TopographicPlaceSearch;
 import org.rutebanken.tiamat.model.EntityStructure;
 import org.rutebanken.tiamat.model.FareZone;
+import org.rutebanken.tiamat.model.Parking;
 import org.rutebanken.tiamat.model.Site_VersionStructure;
 import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.model.StopTypeEnumeration;
@@ -111,6 +112,52 @@ public class FintrafficAuthorizationService implements AuthorizationService {
         if (!entities.stream().allMatch(e -> this.canDeleteEntity(e, true))) {
             throw new AccessDeniedException("current user is not allowed to delete entities");
         }
+    }
+
+    @Override
+    public void verifyCanEditParking(Parking parking, StopPlace parent) {
+        if (!canEditParking(parking, parent, true)) {
+            throw new AccessDeniedException("current user is not allowed to edit the parking");
+        }
+    }
+
+    @Override
+    public void verifyCanDeleteParking(Parking parking, StopPlace parent) {
+        if (!canDeleteParking(parking, parent, true)) {
+            throw new AccessDeniedException("current user is not allowed to delete the parking");
+        }
+    }
+
+    @Override
+    public boolean canEditParking(Parking parking, StopPlace parent) {
+        return canEditParking(parking, parent, false);
+    }
+
+    @Override
+    public boolean canDeleteParking(Parking parking, StopPlace parent) {
+        return canDeleteParking(parking, parent, false);
+    }
+
+    /**
+     * A user who may edit the parent stop place may edit the parking.
+     * Otherwise the parking point alone decides, and the user needs the parking permission.
+     * A parking with no point is never allowed through this second path.
+     */
+    private boolean canEditParking(Parking parking, StopPlace parent, boolean logAuthorizationCheck) {
+        return canEditEntity(parent, logAuthorizationCheck)
+                || (parking.getCentroid() != null && canEditEntity(parking, logAuthorizationCheck));
+    }
+
+    /**
+     * A user who may edit the parent stop place may delete the parking.
+     * Otherwise the user needs the parking manage permission, and the parking point must lie in
+     * the user's area. A parking with no point is never allowed through this second path.
+     */
+    private boolean canDeleteParking(Parking parking, StopPlace parent, boolean logAuthorizationCheck) {
+        return canEditEntity(parent, logAuthorizationCheck)
+                || (parking.getCentroid() != null
+                && trivoreAuthorizations.hasAccess(detectEntityType(parking), detectTransportMode(parking), MANAGE, logAuthorizationCheck)
+                && canEditEntity(parking.getCentroid(), logAuthorizationCheck));
     }
 
     @Override
