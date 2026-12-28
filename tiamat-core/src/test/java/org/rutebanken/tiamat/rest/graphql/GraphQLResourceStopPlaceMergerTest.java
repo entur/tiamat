@@ -17,16 +17,22 @@ package org.rutebanken.tiamat.rest.graphql;
 
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
+import org.rutebanken.tiamat.model.AlternativeName;
 import org.rutebanken.tiamat.model.EmbeddableMultilingualString;
+import org.rutebanken.tiamat.model.NameTypeEnumeration;
 import org.rutebanken.tiamat.model.Quay;
 import org.rutebanken.tiamat.model.StopPlace;
 
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.comparesEqualTo;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 
 public class GraphQLResourceStopPlaceMergerTest extends AbstractGraphQLResourceIntegrationTest {
 
@@ -100,6 +106,71 @@ public class GraphQLResourceStopPlaceMergerTest extends AbstractGraphQLResourceI
                 .body("data.stopPlace.importedId", containsInAnyOrder(originalIds.toArray()))
                 .body("data.stopPlace.quays", hasSize(fromStopPlace.getQuays().size() + toStopPlace.getQuays().size()));
 
+    }
 
+    @Test
+    public void mergedStopPlaceWithTranslationsInSameLanguageCanBeSavedAgain() {
+        StopPlace fromStopPlace = stopPlaceWithSwedishTranslation("From", "Vintergatan V", 11.1);
+        StopPlace toStopPlace = stopPlaceWithSwedishTranslation("To", "Vintergatan Ö", 11.11);
+
+        fromStopPlace = saveStopPlaceTransactional(fromStopPlace);
+        toStopPlace = saveStopPlaceTransactional(toStopPlace);
+
+        String mergeMutation = """
+                mutation {
+                  stopPlace: mergeStopPlaces (
+                          fromStopPlaceId: "%s",
+                          toStopPlaceId:"%s"
+                       ) {
+                      id
+                      ...on StopPlace {
+                          alternativeNames { nameType name { value lang } }
+                      }
+                    }
+                }
+                """.formatted(fromStopPlace.getNetexId(), toStopPlace.getNetexId());
+
+        List<Map<String, Object>> mergedNames = executeGraphqQLQueryOnly(mergeMutation)
+                .body("errors", nullValue())
+                .extract().path("data.stopPlace.alternativeNames");
+
+        String alternativeNamesInput = mergedNames.stream()
+                .map(alternativeName -> {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> name = (Map<String, Object>) alternativeName.get("name");
+                    return "{nameType: %s, name: {value: \"%s\", lang: \"%s\"}}"
+                            .formatted(alternativeName.get("nameType"), name.get("value"), name.get("lang"));
+                })
+                .collect(Collectors.joining(", "));
+
+        // Abzu sends the full alternative name list on every save.
+        String saveMutation = """
+                mutation {
+                  stopPlace: mutateStopPlace (StopPlace: {
+                        id: "%s"
+                        alternativeNames: [%s]
+                    }) {
+                      id
+                      alternativeNames { nameType name { value lang } }
+                    }
+                }
+                """.formatted(toStopPlace.getNetexId(), alternativeNamesInput);
+
+        executeGraphqQLQueryOnly(saveMutation)
+                .body("errors", nullValue())
+                .body("data.stopPlace[0].id", comparesEqualTo(toStopPlace.getNetexId()))
+                .body("data.stopPlace[0].alternativeNames", hasSize(1))
+                .body("data.stopPlace[0].alternativeNames[0].name.value", comparesEqualTo("Vintergatan Ö"));
+    }
+
+    private StopPlace stopPlaceWithSwedishTranslation(String name, String translation, double longitude) {
+        StopPlace stopPlace = new StopPlace();
+        stopPlace.setName(new EmbeddableMultilingualString(name));
+        stopPlace.setCentroid(geometryFactory.createPoint(new Coordinate(longitude, 60.1)));
+        AlternativeName alternativeName = new AlternativeName();
+        alternativeName.setNameType(NameTypeEnumeration.TRANSLATION);
+        alternativeName.setName(new EmbeddableMultilingualString(translation, "sv"));
+        stopPlace.getAlternativeNames().add(alternativeName);
+        return stopPlace;
     }
 }

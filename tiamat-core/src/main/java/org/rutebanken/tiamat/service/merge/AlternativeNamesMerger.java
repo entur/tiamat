@@ -16,10 +16,12 @@
 package org.rutebanken.tiamat.service.merge;
 
 import org.rutebanken.tiamat.model.AlternativeName;
+import org.rutebanken.tiamat.model.NameTypeEnumeration;
 import org.rutebanken.tiamat.service.ObjectMerger;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class AlternativeNamesMerger {
@@ -27,6 +29,9 @@ public class AlternativeNamesMerger {
     public void mergeAlternativeNames(List<AlternativeName> fromAlternativeNames, List<AlternativeName> toAlternativeNames) {
         if (fromAlternativeNames != null) {
             fromAlternativeNames.forEach(altName -> {
+                if (alreadyRepresented(altName, toAlternativeNames)) {
+                    return;
+                }
                 AlternativeName mergedAltName = new AlternativeName();
                 ObjectMerger.copyPropertiesNotNull(altName, mergedAltName);
                 // Reset identity fields to ensure a new entity is created
@@ -36,5 +41,24 @@ public class AlternativeNamesMerger {
                 toAlternativeNames.add(mergedAltName);
             });
         }
+    }
+
+    /**
+     * Returns true when the target must not receive the alternative name.
+     * The name is skipped when the target holds an equal name of the same type.
+     * A translation is also skipped when the target holds a translation in the same language.
+     * The language rule matches the check in {@code AlternativeNameUpdater}.
+     */
+    private boolean alreadyRepresented(AlternativeName candidate, List<AlternativeName> existingNames) {
+        return existingNames.stream().anyMatch(existing ->
+                (Objects.equals(existing.getName(), candidate.getName())
+                        && Objects.equals(existing.getNameType(), candidate.getNameType()))
+                        || (candidate.getNameType() == NameTypeEnumeration.TRANSLATION
+                        && existing.getNameType() == NameTypeEnumeration.TRANSLATION
+                        && Objects.equals(languageOf(existing), languageOf(candidate))));
+    }
+
+    private static String languageOf(AlternativeName alternativeName) {
+        return alternativeName.getName() == null ? null : alternativeName.getName().getLang();
     }
 }

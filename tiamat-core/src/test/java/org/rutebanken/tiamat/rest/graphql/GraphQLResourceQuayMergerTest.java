@@ -17,17 +17,23 @@ package org.rutebanken.tiamat.rest.graphql;
 
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
+import org.rutebanken.tiamat.model.AlternativeName;
 import org.rutebanken.tiamat.model.EmbeddableMultilingualString;
+import org.rutebanken.tiamat.model.NameTypeEnumeration;
 import org.rutebanken.tiamat.model.Quay;
 import org.rutebanken.tiamat.model.StopPlace;
 
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.comparesEqualTo;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 
 public class GraphQLResourceQuayMergerTest extends AbstractGraphQLResourceIntegrationTest {
 
@@ -101,6 +107,83 @@ public class GraphQLResourceQuayMergerTest extends AbstractGraphQLResourceIntegr
                 .rootPath("data.stopPlace.quays.find { it.id == '" + quayToKeepUnaltered.getNetexId() + "'}")
                 .body("importedId", containsInAnyOrder(quayToKeepUnaltered.getOriginalIds().toArray()));
 
+    }
+
+    @Test
+    public void mergedQuayWithTranslationsInSameLanguageCanBeSavedAgain() {
+        StopPlace stopPlace = new StopPlace();
+        stopPlace.setName(new EmbeddableMultilingualString("Name"));
+        stopPlace.setCentroid(geometryFactory.createPoint(new Coordinate(11.1, 60.1)));
+
+        Quay fromQuay = quayWithSwedishTranslation("Vintergatan V", 11.2);
+        Quay toQuay = quayWithSwedishTranslation("Vintergatan Ö", 11.21);
+        stopPlace.getQuays().add(fromQuay);
+        stopPlace.getQuays().add(toQuay);
+
+        stopPlace = saveStopPlaceTransactional(stopPlace);
+
+        String mergeMutation = """
+                mutation {
+                  stopPlace: mergeQuays (
+                          stopPlaceId: "%s",
+                          fromQuayId: "%s",
+                          toQuayId: "%s",
+                       ) {
+                            id
+                            ...on StopPlace {
+                                quays {
+                                    id
+                                    alternativeNames { nameType name { value lang } }
+                                }
+                            }
+                        }
+                 }""".formatted(stopPlace.getNetexId(), fromQuay.getNetexId(), toQuay.getNetexId());
+
+        List<Map<String, Object>> mergedNames = executeGraphqQLQueryOnly(mergeMutation)
+                .body("errors", nullValue())
+                .extract().path("data.stopPlace.quays.find { it.id == '" + toQuay.getNetexId() + "' }.alternativeNames");
+
+        String alternativeNamesInput = mergedNames.stream()
+                .map(alternativeName -> {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> name = (Map<String, Object>) alternativeName.get("name");
+                    return "{nameType: %s, name: {value: \"%s\", lang: \"%s\"}}"
+                            .formatted(alternativeName.get("nameType"), name.get("value"), name.get("lang"));
+                })
+                .collect(Collectors.joining(", "));
+
+        // Abzu sends the full alternative name list on every save.
+        String saveMutation = """
+                mutation {
+                  stopPlace: mutateStopPlace (StopPlace: {
+                        id: "%s"
+                        quays: [{id: "%s", alternativeNames: [%s]}]
+                    }) {
+                      id
+                      quays {
+                        id
+                        alternativeNames { nameType name { value lang } }
+                      }
+                    }
+                }
+                """.formatted(stopPlace.getNetexId(), toQuay.getNetexId(), alternativeNamesInput);
+
+        executeGraphqQLQueryOnly(saveMutation)
+                .body("errors", nullValue())
+                .rootPath("data.stopPlace[0].quays.find { it.id == '" + toQuay.getNetexId() + "'}")
+                .body("alternativeNames", hasSize(1))
+                .body("alternativeNames[0].name.value", comparesEqualTo("Vintergatan Ö"));
+    }
+
+    private Quay quayWithSwedishTranslation(String translation, double longitude) {
+        Quay quay = new Quay();
+        quay.setCompassBearing(90f);
+        quay.setCentroid(geometryFactory.createPoint(new Coordinate(longitude, 60.2)));
+        AlternativeName alternativeName = new AlternativeName();
+        alternativeName.setNameType(NameTypeEnumeration.TRANSLATION);
+        alternativeName.setName(new EmbeddableMultilingualString(translation, "sv"));
+        quay.getAlternativeNames().add(alternativeName);
+        return quay;
     }
 
 }
