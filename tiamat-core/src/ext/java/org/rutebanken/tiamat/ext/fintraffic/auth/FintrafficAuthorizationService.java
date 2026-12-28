@@ -228,7 +228,11 @@ public class FintrafficAuthorizationService implements AuthorizationService {
                 if (trivoreAuthorizations.hasAccess(ENTITY_TYPE_ALL, TRANSPORT_MODE_ALL, ADMINISTER)) {
                     return true;
                 }
-                logger.warn("Entity {} has no centroid and no parent site ref — denying edit.", entity.getNetexId());
+                if (entity instanceof Parking) {
+                    logger.warn("Parking {} has no centroid — denying edit.", entity.getNetexId());
+                } else {
+                    logger.warn("Entity {} has no centroid and no parent site ref — denying edit.", entity.getNetexId());
+                }
                 return false;
             }
             return canEditEntity(centroid, logAuthorizationCheck);
