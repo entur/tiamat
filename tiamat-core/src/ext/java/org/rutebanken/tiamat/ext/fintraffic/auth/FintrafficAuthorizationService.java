@@ -120,13 +120,6 @@ public class FintrafficAuthorizationService implements AuthorizationService {
     }
 
     private boolean canDeleteEntity(EntityStructure entity, boolean logAuthorizationCheck) {
-        if (entity instanceof Parking parking
-                && !trivoreAuthorizations.hasAccess(ENTITY_TYPE_ALL, TRANSPORT_MODE_ALL, ADMINISTER, logAuthorizationCheck)) {
-            // Without {entities} rights a parking needs the manage permission and a point in the user's area
-            return parking.getCentroid() != null
-                    && trivoreAuthorizations.hasAccess(detectEntityType(parking), detectTransportMode(parking), MANAGE, logAuthorizationCheck)
-                    && canEditEntity(parking.getCentroid(), logAuthorizationCheck);
-        }
         return trivoreAuthorizations.hasAccess(detectEntityType(entity), detectTransportMode(entity), ADMINISTER, logAuthorizationCheck);
     }
 

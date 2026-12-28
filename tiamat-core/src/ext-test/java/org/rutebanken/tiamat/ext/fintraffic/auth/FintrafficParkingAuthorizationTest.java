@@ -134,25 +134,38 @@ class FintrafficParkingAuthorizationTest {
     }
 
     @Test
-    void deleteEntityNeedsManageAndAreaForParkAndRideEditor() {
+    void deleteNeedsManageAndAreaOnEveryVersionForParkAndRideEditor() {
         FintrafficAuthorizationService service = parkAndRideEditor();
 
-        assertThat(service.canDeleteEntity(parking(IN_AREA)), equalTo(true));
-        assertThat(service.canDeleteEntity(parking(OUT_OF_AREA)), equalTo(false));
-        assertThat(service.canDeleteEntity(parking(null)), equalTo(false));
+        assertDoesNotThrow(() -> service.verifyCanEditEntities(List.of(parking(IN_AREA))));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanEditEntities(List.of(parking(OUT_OF_AREA))));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanEditEntities(List.of(parking(null))));
     }
 
     @Test
-    void deleteEntityDeniesAdministerWithoutAreaWhenNotAdministrator() {
-        assertThat(service(false, false, true).canDeleteEntity(parking(OUT_OF_AREA)), equalTo(false));
+    void deleteIsDeniedWhenAnOlderParkingVersionLiesOutsideTheArea() {
+        FintrafficAuthorizationService service = parkAndRideEditor();
+        Parking older = parking(OUT_OF_AREA);
+        older.setVersion(1L);
+        Parking latest = parking(IN_AREA);
+        latest.setVersion(2L);
+
+        assertThat(service.canEditEntity(latest), equalTo(true));
+        assertThrows(AccessDeniedException.class, () -> service.verifyCanEditEntities(List.of(older, latest)));
     }
 
     @Test
-    void deleteEntityKeepsAdministratorRuleWithoutGeography() {
+    void administerAloneDoesNotAllowParkingOutOfAreaWhenNotAdministrator() {
+        assertThat(service(false, false, true).canEditEntity(parking(OUT_OF_AREA)), equalTo(false));
+    }
+
+    @Test
+    void administratorEditsParkingWithoutCentroidButNeedsTheAreaOtherwise() {
         FintrafficAuthorizationService service = administrator();
 
-        assertThat(service.canDeleteEntity(parking(OUT_OF_AREA)), equalTo(true));
-        assertThat(service.canDeleteEntity(parking(null)), equalTo(true));
+        assertThat(service.canEditEntity(parking(null)), equalTo(true));
+        assertThat(service.canEditEntity(parking(IN_AREA)), equalTo(true));
+        assertThat(service.canEditEntity(parking(OUT_OF_AREA)), equalTo(false));
     }
 
     @Test
@@ -213,39 +226,12 @@ class FintrafficParkingAuthorizationTest {
     }
 
     @Test
-    void parkAndRideEditorDeletesParkingInAreaWithManageOnly() {
-        FintrafficAuthorizationService service = parkAndRideEditor();
-        Parking parking = parking(IN_AREA);
-
-        assertThat(service.canDeleteEntity(parking), equalTo(true));
-        assertDoesNotThrow(() -> service.verifyCanDeleteEntities(List.of(parking)));
-    }
-
-    @Test
-    void parkAndRideEditorCannotDeleteParkingOutOfArea() {
-        FintrafficAuthorizationService service = parkAndRideEditor();
-        Parking parking = parking(OUT_OF_AREA);
-
-        assertThat(service.canDeleteEntity(parking), equalTo(false));
-        assertThrows(AccessDeniedException.class, () -> service.verifyCanDeleteEntities(List.of(parking)));
-    }
-
-    @Test
-    void administerAloneDoesNotDeleteParkingOutOfArea() {
-        FintrafficAuthorizationService service = service(false, false, true);
-
-        assertThat(service.canDeleteEntity(parking(OUT_OF_AREA)), equalTo(false));
-    }
-
-    @Test
     void parkAndRideEditorIsDeniedParkingWithoutCentroid() {
         Parking parking = parkingWithParentRef(null);
         FintrafficAuthorizationService parkAndRide = parkAndRideEditor();
 
         assertThat(parkAndRide.canEditEntity(parking), equalTo(false));
-        assertThat(parkAndRide.canDeleteEntity(parking), equalTo(false));
         assertThrows(AccessDeniedException.class, () -> parkAndRide.verifyCanEditEntities(List.of(parking)));
-        assertThrows(AccessDeniedException.class, () -> parkAndRide.verifyCanDeleteEntities(List.of(parking)));
     }
 
     @Test
@@ -255,9 +241,7 @@ class FintrafficParkingAuthorizationTest {
 
         assertThat(service.canEditEntity(stopPlace(IN_AREA)), equalTo(true));
         assertThat(service.canEditEntity(parking), equalTo(false));
-        assertThat(service.canDeleteEntity(parking), equalTo(false));
         assertThrows(AccessDeniedException.class, () -> service.verifyCanEditEntities(List.of(parking)));
-        assertThrows(AccessDeniedException.class, () -> service.verifyCanDeleteEntities(List.of(parking)));
     }
 
     @Test
@@ -268,12 +252,10 @@ class FintrafficParkingAuthorizationTest {
     }
 
     @Test
-    void userWithoutParkingPermissionCannotEditOrDeleteParking() {
+    void userWithoutParkingPermissionCannotEditParking() {
         FintrafficAuthorizationService service = service(false, false, false);
-        Parking parking = parking(IN_AREA);
 
-        assertThat(service.canEditEntity(parking), equalTo(false));
-        assertThat(service.canDeleteEntity(parking), equalTo(false));
+        assertThat(service.canEditEntity(parking(IN_AREA)), equalTo(false));
     }
 
     @Test
@@ -283,6 +265,5 @@ class FintrafficParkingAuthorizationTest {
 
         assertThat(service.canEditEntity(stopPlace(OUT_OF_AREA)), equalTo(false));
         assertThat(service.canEditEntity(parking), equalTo(true));
-        assertThat(service.canDeleteEntity(parking), equalTo(true));
     }
 }
