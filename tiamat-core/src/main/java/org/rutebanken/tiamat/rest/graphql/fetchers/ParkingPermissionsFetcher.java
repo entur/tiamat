@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Resolves the {@code permissions} field of a parking.
- * It reads the latest version of the parking and its parent stop place.
+ * It reads the latest version of the parking and checks that its parent is a stop place.
+ * It asks the authorization service about the parking itself.
  * A parking without a parent stop place gets no permissions.
  */
 @Component
@@ -41,13 +42,13 @@ public class ParkingPermissionsFetcher implements DataFetcher<EntityPermissions>
         }
 
         DataManagedObjectStructure parent = referenceResolver.resolve(parking.getParentSiteRef());
-        if (!(parent instanceof StopPlace parentStopPlace)) {
+        if (!(parent instanceof StopPlace)) {
             return new EntityPermissions.Builder().build();
         }
 
         return new EntityPermissions.Builder()
-                .canEdit(authorizationService.canEditParking(parking, parentStopPlace))
-                .canDelete(authorizationService.canDeleteParking(parking, parentStopPlace))
+                .canEdit(authorizationService.canEditEntity(parking))
+                .canDelete(authorizationService.canDeleteEntity(parking))
                 .build();
     }
 }

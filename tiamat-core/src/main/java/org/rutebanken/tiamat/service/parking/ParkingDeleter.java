@@ -93,15 +93,16 @@ public class ParkingDeleter {
         for(Parking parking : parkings) {
             if(parking.getParentSiteRef() != null) {
                 DataManagedObjectStructure resolved = referenceResolver.resolve(parking.getParentSiteRef());
-                if(resolved instanceof StopPlace parentStopPlace) {
-                    authorizationService.verifyCanDeleteParking(parking, parentStopPlace);
-                } else {
+                if(!(resolved instanceof StopPlace)) {
                     throw new IllegalArgumentException("Parking does not have a parent site ref that points to a stop place. " + parking);
                 }
             } else {
                 throw new IllegalArgumentException("Parking does not have a parent site ref. Cannot check permission. " + parking);
             }
         }
+
+        Parking latest = Collections.max(parkings, Comparator.comparing(Parking::getVersion));
+        authorizationService.verifyCanDeleteEntities(List.of(latest));
 
         parkingRepository.deleteAll(parkings);
         notifyDeleted(parkings);
