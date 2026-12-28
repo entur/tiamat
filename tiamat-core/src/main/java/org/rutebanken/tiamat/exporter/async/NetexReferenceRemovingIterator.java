@@ -18,12 +18,20 @@ package org.rutebanken.tiamat.exporter.async;
 import jakarta.xml.bind.JAXBElement;
 import org.entur.netex2.model.StopPlace;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Iterator;
+import java.util.Set;
 import java.util.function.Consumer;
 
 public class NetexReferenceRemovingIterator implements Iterator<StopPlace> {
 
+    private static final Logger logger = LoggerFactory.getLogger(NetexReferenceRemovingIterator.class);
+
     public final Iterator<StopPlace> iterator;
+
+    private final Set<String> exportedZoneKeys;
 
     private final Consumer<StopPlace> tariffZoneVersionRemover;
 
@@ -31,8 +39,12 @@ public class NetexReferenceRemovingIterator implements Iterator<StopPlace> {
 
     private final Consumer<StopPlace> fareZoneRefRemover;
 
-    public NetexReferenceRemovingIterator(Iterator<StopPlace> iterator, ExportParams exportParams) {
+    /**
+     * @param exportedZoneKeys {@link #zoneKey} of every tariff zone and fare zone in the export
+     */
+    public NetexReferenceRemovingIterator(Iterator<StopPlace> iterator, ExportParams exportParams, Set<String> exportedZoneKeys) {
         this.iterator = iterator;
+        this.exportedZoneKeys = exportedZoneKeys;
         Consumer<StopPlace> doNothingConsumer = s -> {};
 
         if (exportParams.getTariffZoneExportMode().equals(ExportParams.ExportMode.NONE)) {
@@ -67,8 +79,32 @@ public class NetexReferenceRemovingIterator implements Iterator<StopPlace> {
             tariffZoneVersionRemover.accept(next);
             fareZoneRefRemover.accept(next);
             topographicPlaceVersionRemover.accept(next);
+            removeMissingZoneVersions(next);
         }
         return next;
+    }
+
+    public static String zoneKey(String ref, String version) {
+        return ref + "|" + version;
+    }
+
+    /**
+     * A zone version can be gone, for example after a replica import replaced it. Older stop place
+     * versions still refer to it, and that reference fails the schema keyref. Without the version, the
+     * reference means the current zone, which the export holds.
+     */
+    private void removeMissingZoneVersions(StopPlace stopPlace) {
+        if (stopPlace.getTariffZones() == null || stopPlace.getTariffZones().getTariffZoneRef() == null) {
+            return;
+        }
+        stopPlace.getTariffZones().getTariffZoneRef().stream()
+                .map(JAXBElement::getValue)
+                .filter(ref -> ref.getVersion() != null && !exportedZoneKeys.contains(zoneKey(ref.getRef(), ref.getVersion())))
+                .forEach(ref -> {
+                    logger.debug("Stop place {} version {} refers to {} version {}, which is not in the export. Removing the version from the reference.",
+                            stopPlace.getId(), stopPlace.getVersion(), ref.getRef(), ref.getVersion());
+                    ref.setVersion(null);
+                });
     }
 
     private void removeTariffZoneRefsVersion(StopPlace stopPlace, String type) {

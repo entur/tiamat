@@ -211,7 +211,11 @@ public class TariffZoneRepositoryImpl implements TariffZoneRepositoryCustom {
                 "                        AND cast(tz1.version AS text) = sptz.version                           " +
                 "                    )                                   " +
                 "                    OR (" +
-                "                        sptz.version IS NULL                          " +
+                "                        (sptz.version IS NULL" +
+                "                            OR NOT EXISTS (" +
+                "                                SELECT 1 FROM tariff_zone tz3" +
+                "                                WHERE tz3.netex_id = sptz.ref" +
+                "                                AND cast(tz3.version AS text) = sptz.version))" +
                 "                        AND tz1.version = (" +
                 "                            SELECT" +
                 "                                MAX(tz2.version)                          " +
@@ -219,7 +223,8 @@ public class TariffZoneRepositoryImpl implements TariffZoneRepositoryCustom {
                 "                            tariff_zone tz2                          " +
                 "                        WHERE" +
                 "                            tz2.netex_id = tz1.netex_id                                                         " +
-                "                            AND tz2.from_date < NOW()                                   " +
+                "                            AND (tz2.from_date IS NULL OR tz2.from_date < NOW())" +
+                "                            AND (tz2.to_date IS NULL OR tz2.to_date > NOW())" +
                 "                    )                       " +
                 "                )                 " +
                 "            )           " +
