@@ -78,6 +78,19 @@ public class ParkingDeleter {
         this.referenceResolver = referenceResolver;
     }
 
+    /**
+     * Deletes every version of a parking.
+     * <p>
+     * Each version must have a parent site ref that resolves to a stop place. The method then
+     * checks that the user can edit every version of the parking. When a version fails a check,
+     * the method deletes nothing. After the transaction commits, listeners receive a delete
+     * event for the latest version.
+     *
+     * @param parkingId the NeTEx id of the parking
+     * @return {@code true} when the versions are deleted
+     * @throws IllegalArgumentException when no parking has the id, or when a version has no
+     *         parent site ref or its parent is not a stop place
+     */
     @Transactional
     public boolean deleteParking(String parkingId) {
 
