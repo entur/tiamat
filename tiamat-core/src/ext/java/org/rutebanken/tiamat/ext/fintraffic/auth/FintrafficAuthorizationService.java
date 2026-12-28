@@ -220,7 +220,7 @@ public class FintrafficAuthorizationService implements AuthorizationService {
             if (centroid == null && entity instanceof Site_VersionStructure site && site.getParentSiteRef() != null
                     && !(entity instanceof Parking)) {
                 // Parent entity was already geographically authorized — skip geographic check for this child.
-                // This rule skips a parking: its own point decides, because the parent may lie outside the user's area.
+                // This rule does not apply to a parking. The parking point decides, because the parent may lie outside the user's area.
                 return true;
             }
             if (centroid == null) {
