@@ -37,6 +37,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
+import java.util.List;
 
 @Transactional
 @Service
@@ -122,15 +123,14 @@ public class ParkingVersionedSaverService {
 
     /**
      * A parking must refer to a stop place.
-     * And the authorization service must approve the save through {@link AuthorizationService#verifyCanEditParking}.
-     * By default, the user needs permission to edit this stop place.
+     * And the authorization service must approve the edit of the parking itself.
      * In NeTEx, a parking can refer to any site. But this implementation is for now limited to stop place.
      *
      * @param parking
      */
     private void resolveAndAuthorizeParkingSiteRef(Parking parking) {
-        StopPlace parentSite = resolveParentStopPlace(parking);
-        authorizationService.verifyCanEditParking(parking, parentSite);
+        resolveParentStopPlace(parking);
+        authorizationService.verifyCanEditEntities(List.of(parking));
     }
 
     /**

@@ -3,7 +3,6 @@ package org.rutebanken.tiamat.rest.graphql.fetchers;
 import graphql.schema.DataFetchingEnvironment;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Answers;
 import org.rutebanken.tiamat.auth.AuthorizationService;
 import org.rutebanken.tiamat.model.EntityStructure;
 import org.rutebanken.tiamat.model.Parking;
@@ -19,7 +18,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.withSettings;
 
 class ParkingPermissionsFetcherTest {
 
@@ -35,10 +33,7 @@ class ParkingPermissionsFetcherTest {
 
     @BeforeEach
     void setUp() {
-        authorizationService = mock(AuthorizationService.class, withSettings().defaultAnswer(invocation ->
-                invocation.getMethod().isDefault()
-                        ? invocation.callRealMethod()
-                        : Answers.RETURNS_DEFAULTS.answer(invocation)));
+        authorizationService = mock(AuthorizationService.class);
         parkingRepository = mock(ParkingRepository.class);
         referenceResolver = mock(ReferenceResolver.class);
 
@@ -60,8 +55,9 @@ class ParkingPermissionsFetcherTest {
     }
 
     @Test
-    void parentRightsGiveEditAndDelete() {
-        when(authorizationService.canEditEntity(any(EntityStructure.class))).thenReturn(true);
+    void parkingRightsGiveEditAndDeleteWithoutParentRights() {
+        when(authorizationService.canEditEntity(parking)).thenReturn(true);
+        when(authorizationService.canDeleteEntity(parking)).thenReturn(true);
 
         EntityPermissions permissions = fetcher.get(environment);
 
@@ -78,9 +74,9 @@ class ParkingPermissionsFetcherTest {
     }
 
     @Test
-    void parkingHooksCanGiveRightsWithoutParentRights() {
-        when(authorizationService.canEditParking(parking, parent)).thenReturn(true);
-        when(authorizationService.canDeleteParking(parking, parent)).thenReturn(false);
+    void editAndDeleteAreAnsweredSeparately() {
+        when(authorizationService.canEditEntity(parking)).thenReturn(true);
+        when(authorizationService.canDeleteEntity(parking)).thenReturn(false);
 
         EntityPermissions permissions = fetcher.get(environment);
 
@@ -89,10 +85,10 @@ class ParkingPermissionsFetcherTest {
     }
 
     @Test
-    void parkingHookDenialWinsOverEditableParent() {
-        when(authorizationService.canEditEntity(any(EntityStructure.class))).thenReturn(true);
-        when(authorizationService.canEditParking(parking, parent)).thenReturn(false);
-        when(authorizationService.canDeleteParking(parking, parent)).thenReturn(false);
+    void parkingDenialWinsOverEditableParent() {
+        when(authorizationService.canEditEntity(parent)).thenReturn(true);
+        when(authorizationService.canEditEntity(parking)).thenReturn(false);
+        when(authorizationService.canDeleteEntity(parking)).thenReturn(false);
 
         EntityPermissions permissions = fetcher.get(environment);
 
@@ -103,7 +99,7 @@ class ParkingPermissionsFetcherTest {
     @Test
     void parkingWithoutParentStopPlaceGetsNoPermissions() {
         doReturn(null).when(referenceResolver).resolve(any());
-        when(authorizationService.canEditParking(any(), any())).thenReturn(true);
+        when(authorizationService.canEditEntity(any(EntityStructure.class))).thenReturn(true);
 
         EntityPermissions permissions = fetcher.get(environment);
 
